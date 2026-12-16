@@ -4,8 +4,8 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
-  ESTACIONES, Bitacora, Encabezado, caja, campo, boton, botonSuave, color, crearCliente,
-  fecha, fechaHora, hoyBogota, type Comentario,
+  ESTACIONES, Comentarios, Encabezado, caja, campo, boton, botonSuave, color, crearCliente,
+  fecha, fechaHora, diaCorto, hoyBogota, type Comentario,
 } from '@/lib/frozz';
 
 type Orden = { id: string; codigo: string; cliente: string };
@@ -15,7 +15,7 @@ type Equipo = {
 };
 type Pieza = {
   id: string; equipo_id: string; estacion: string; titulo: string | null; es_adicional: boolean;
-  aplica: boolean; avance: number; fecha_programada: string | null; link_planos: string | null;
+  aplica: boolean; avance: number; fecha_programada: string | null; pendiente_desde: string | null; link_planos: string | null;
   iniciada_en: string | null; terminada_en: string | null; reportado_por: string | null; reportado_en: string | null;
 };
 type Datos = { ordenes: Orden[]; equipos: Equipo[]; piezas: Pieza[]; comentarios: Comentario[] };
@@ -210,8 +210,16 @@ function Planeacion() {
   const hoy = hoyBogota();
   const equipo = datos?.equipos.find((e) => e.id === equipoId);
   const orden = (e: Equipo) => datos?.ordenes.find((o) => o.id === e.ot_id);
-  // Lo programado y sin terminar sigue apareciendo al día siguiente.
-  const paraHoy = (p: Pieza) => p.aplica && p.avance < 100 && !!p.fecha_programada && p.fecha_programada <= hoy;
+  // Lo de días anteriores no llega a la estación hasta que el ingeniero lo confirme.
+  const paraHoy = (p: Pieza) => p.aplica && p.avance < 100 && p.fecha_programada === hoy;
+  const sinConfirmar = (p: Pieza) => p.aplica && p.avance < 100 && !!p.fecha_programada && p.fecha_programada < hoy;
+  const porConfirmar = datos?.piezas.filter(sinConfirmar) ?? [];
+  const programar = (id: string, dia: string | null, mensaje: string) =>
+    hacer(async () => {
+      await pedir({ accion: 'guardar', id, cambios: { fecha_programada: dia } });
+      await cargar();
+      setAviso(mensaje);
+    });
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -240,7 +248,7 @@ function Planeacion() {
         {!datos && !error && <p>Cargando...</p>}
 
         <div className="flex gap-2">
-          <button className={pestana === 'hoy' ? boton : botonSuave} onClick={() => setPestana('hoy')}>Lo de hoy</button>
+          <button className={pestana === 'hoy' ? boton : botonSuave} onClick={() => setPestana('hoy')}>Asignaciones del día</button>
           <button className={pestana === 'resultados' ? boton : botonSuave} onClick={() => setPestana('resultados')}>Resultados</button>
         </div>
 
@@ -250,6 +258,31 @@ function Planeacion() {
 
         {datos && pestana === 'hoy' && (
           <>
+            {porConfirmar.length > 0 && (
+              <section className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
+                <h2 className="font-semibold">Pendientes por confirmar ({porConfirmar.length})</h2>
+                <p className="mb-2 text-sm text-slate-700">No se terminaron. La estación no las ve hasta que las confirmes.</p>
+                <ul className="divide-y divide-amber-200">
+                  {porConfirmar.map((p) => {
+                    const e = datos.equipos.find((x) => x.id === p.equipo_id)!;
+                    return (
+                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <div>
+                          <div className="font-bold">{orden(e)?.codigo}</div>
+                          <div className="text-sm">{e.nombre}, {p.titulo ?? p.estacion} ({p.avance}%)</div>
+                          <div className="text-xs font-semibold text-amber-800">Pendiente desde el {diaCorto(p.pendiente_desde ?? p.fecha_programada!)}</div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button className={boton} disabled={ocupado} onClick={() => programar(p.id, hoy, 'Confirmada para hoy')}>Confirmar para hoy</button>
+                          <button className={botonSuave} disabled={ocupado} onClick={() => programar(p.id, null, 'Tarea retirada')}>Quitar</button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
             <section className={caja}>
               <h2 className="mb-2 font-semibold">Programado para hoy</h2>
               {!datos.piezas.some(paraHoy) && (
@@ -258,7 +291,8 @@ function Planeacion() {
               <div className="flex flex-wrap gap-2">
                 {datos.equipos.filter((e) => datos.piezas.some((p) => p.equipo_id === e.id && paraHoy(p))).map((e) => (
                   <button key={e.id} className={`${botonSuave} text-left`} onClick={() => setEquipoId(e.id)}>
-                    {orden(e)?.codigo} · {e.nombre}
+                    <b className="block text-base">{orden(e)?.codigo}</b>
+                    <span className="block">{e.nombre}</span>
                     <span className="block text-xs font-normal">
                       {datos.piezas.filter((p) => p.equipo_id === e.id && paraHoy(p)).map((p) => p.titulo ?? p.estacion).join(', ')}
                     </span>
@@ -271,7 +305,7 @@ function Planeacion() {
               <nav className="space-y-3">
                 {datos.ordenes.map((o) => (
                   <div key={o.id} className={caja}>
-                    <div className="font-semibold">{o.codigo}</div>
+                    <div className="text-base font-bold">{o.codigo}</div>
                     <div className="mb-2 text-xs text-muted-foreground">{o.cliente}</div>
                     {datos.equipos.filter((e) => e.ot_id === o.id).map((e) => (
                       <button
@@ -292,9 +326,11 @@ function Planeacion() {
                 {equipo && (
                   <>
                     <div className={caja}>
-                      <h2 className="text-xl font-semibold">{orden(equipo)?.codigo} · {equipo.nombre}</h2>
+                      <h2 className="text-2xl font-bold">{orden(equipo)?.codigo}</h2>
+                      <p className="text-lg font-semibold">{equipo.nombre}</p>
                       <p className="text-sm text-muted-foreground">
-                        {equipo.persona_a_cargo ?? 'Sin responsable'} · Entrega: {equipo.fecha_entrega ?? 'sin fecha'}
+                        <span className="mr-6">Responsable: {equipo.persona_a_cargo ?? 'Sin asignar'}</span>
+                        <span>Entrega: {fecha(equipo.fecha_entrega)}</span>
                       </p>
                       <div className="mt-2 h-3 overflow-hidden rounded-full border border-border">
                         <div className="h-full bg-primary" style={{ width: `${equipo.avance_general}%` }} />
@@ -316,7 +352,7 @@ function Planeacion() {
                               await pedir({ accion: 'comentar', id: p.id, texto });
                               await cargar();
                               ok = true;
-                              setAviso('Anotación registrada');
+                              setAviso('Comentario agregado');
                             });
                             return ok;
                           }}
@@ -369,7 +405,8 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
 }) {
   // null = sin tocar, para no pisar lo que reporte un operario mientras tanto.
   const [link, setLink] = useState<string | null>(null);
-  const programada = !!pieza.fecha_programada && pieza.fecha_programada <= hoy && pieza.avance < 100;
+  const programada = pieza.fecha_programada === hoy && pieza.avance < 100;
+  const atrasada = !!pieza.fecha_programada && pieza.fecha_programada < hoy && pieza.avance < 100;
 
   return (
     <div className={`overflow-hidden rounded-xl border border-slate-200 border-l-4 bg-white ${pieza.aplica ? '' : 'opacity-50'}`} style={{ borderLeftColor: color(pieza.estacion) }}>
@@ -385,7 +422,7 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
           </label>
           {pieza.aplica && pieza.avance < 100 && (
             <button className={programada ? boton : botonSuave} disabled={ocupado} onClick={() => guardar({ fecha_programada: programada ? null : hoy })}>
-              {programada ? 'Programada para hoy' : 'Hacer hoy'}
+              {programada ? 'Programada para hoy' : atrasada ? 'Confirmar para hoy' : 'Hacer hoy'}
             </button>
           )}
         </div>
@@ -393,7 +430,7 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
 
       {pieza.aplica && (
         <details className="p-4">
-          <summary className="cursor-pointer text-base font-bold">Planos y bitácora ({comentarios.length})</summary>
+          <summary className="cursor-pointer text-base font-bold">Planos y comentarios ({comentarios.length})</summary>
           <div className="mt-3 space-y-3">
             <input value={link ?? pieza.link_planos ?? ''} onChange={(e) => setLink(e.target.value)} placeholder="Enlace de los planos (https://...)" className={campo} />
             {pieza.link_planos && (
@@ -410,7 +447,7 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
             >
               Guardar planos
             </button>
-            <Bitacora lista={comentarios} agregar={comentar} />
+            <Comentarios lista={comentarios} agregar={comentar} />
           </div>
         </details>
       )}
@@ -499,7 +536,7 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
 
   // Cumplimiento: de lo programado, cuánto se terminó hoy.
   const delDia = datos.piezas.filter(
-    (p) => p.aplica && p.fecha_programada && p.fecha_programada <= hoy &&
+    (p) => p.aplica && p.fecha_programada === hoy &&
       (p.avance < 100 || (p.terminada_en && diaDe(p.terminada_en) === hoy)),
   );
   const hechas = delDia.filter((p) => p.avance === 100).length;
@@ -510,14 +547,15 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
       .filter((p) => p.iniciada_en && p.terminada_en)
       .map((p) => (Date.parse(p.terminada_en!) - Date.parse(p.iniciada_en!)) / 3600000)
       .filter((h) => h >= 1 / 60);
+    const abiertas = todas.filter((p) => p.fecha_programada && p.avance < 100);
     return {
       estacion,
-      pendientes: todas.filter((p) => p.avance === 0).length,
-      enProceso: todas.filter((p) => p.avance > 0 && p.avance < 100).length,
+      nuevas: abiertas.filter((p) => (p.pendiente_desde ?? hoy) >= hoy).length,
+      atrasadas: abiertas.filter((p) => (p.pendiente_desde ?? hoy) < hoy).length,
       promedio: horas.length ? horas.reduce((a, b) => a + b, 0) / horas.length : null,
     };
   });
-  const carga = (x: { pendientes: number; enProceso: number }) => x.pendientes + x.enProceso;
+  const carga = (x: { nuevas: number; atrasadas: number }) => x.nuevas + x.atrasadas;
   const mayor = porEstacion.reduce((a, b) => (carga(b) > carga(a) ? b : a));
   const maxCarga = Math.max(1, carga(mayor));
   const maxHoras = Math.max(0.1, ...porEstacion.map((e) => e.promedio ?? 0));
@@ -529,7 +567,9 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
   const fila = (e: Equipo, estado: string) => ({ id: e.id, clave: e.id, equipo: e, nombre: e.nombre, estado });
   const tarea = (p: Pieza) => {
     const e = datos.equipos.find((x) => x.id === p.equipo_id)!;
-    const estado = p.avance === 100 ? 'Terminada' : p.avance > 0 ? `En proceso, ${p.avance}%` : 'Pendiente';
+    const desde = p.pendiente_desde && p.pendiente_desde < hoy ? `, pendiente desde el ${diaCorto(p.pendiente_desde)}` : '';
+    const confirmar = p.fecha_programada && p.fecha_programada < hoy && p.avance < 100 ? ', sin confirmar hoy' : '';
+    const estado = p.avance === 100 ? 'Terminada' : `Avance ${p.avance}%${desde}${confirmar}`;
     return { id: e.id, clave: p.id, equipo: e, nombre: `${e.nombre} · ${p.titulo ?? p.estacion}`, estado };
   };
   const indicadores = [
@@ -539,12 +579,12 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
       filas: delDia.map(tarea) },
     { id: 'hoy', titulo: 'Finalizados hoy', valor: finalizadosHoy.length, detalle: 'Equipos completos', acento: '#22c55e',
       filas: finalizadosHoy.map((e) => fila(e, 'Terminado')) },
-    { id: 'retrasados', titulo: 'Retrasados', valor: datos.equipos.filter(atrasado).length, detalle: 'Pasaron su fecha de entrega', acento: '#f87171',
+    { id: 'retrasados', titulo: 'Retrasados', valor: datos.equipos.filter(atrasado).length, detalle: 'Pasaron su fecha de entrega', acento: '#7f1d1d',
       filas: datos.equipos.filter(atrasado).map((e) => fila(e, `Entrega ${fecha(e.fecha_entrega)}, avance ${e.avance_general}%`)) },
     { id: 'riesgo', titulo: 'Entregas en riesgo', valor: datos.equipos.filter(enRiesgo).length, detalle: '15 días o menos y bajo 50%', acento: '#fbbf24',
       filas: datos.equipos.filter(enRiesgo).map((e) => fila(e, `Entrega ${fecha(e.fecha_entrega)}, avance ${e.avance_general}%`)) },
-    { id: 'carga', titulo: 'Estación con mayor carga', valor: carga(mayor) ? mayor.estacion : '—', detalle: `Tareas abiertas: ${carga(mayor)}`, acento: '#a78bfa',
-      filas: datos.piezas.filter((p) => p.aplica && p.estacion === mayor.estacion && p.avance < 100).map(tarea) },
+    { id: 'carga', titulo: 'Estación con más trabajo acumulado', valor: carga(mayor) ? mayor.estacion : '—', detalle: `Tareas asignadas sin terminar: ${carga(mayor)}`, acento: '#a78bfa',
+      filas: datos.piezas.filter((p) => p.aplica && p.estacion === mayor.estacion && p.fecha_programada && p.avance < 100).map(tarea) },
   ];
   const abierto = indicadores.find((i) => i.id === detalle);
 
@@ -580,26 +620,26 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className={`${caja} lg:col-span-2`}>
-          <h2 className="text-lg font-semibold">Carga por estación</h2>
-          <p className="mb-3 text-sm text-slate-500">Tareas sin terminar en cada estación.</p>
+          <h2 className="text-lg font-semibold">Trabajo acumulado por estación</h2>
+          <p className="mb-3 text-sm text-slate-500">Tareas asignadas que siguen sin terminar.</p>
           <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-500">
             <span className="w-28 shrink-0">Estación</span>
             <span className="flex flex-1 gap-4">
-              <span className="flex items-center gap-1"><i className="h-3 w-3 rounded-sm bg-blue-600" />En proceso</span>
-              <span className="flex items-center gap-1"><i className="h-3 w-3 rounded-sm bg-slate-300" />Pendientes</span>
+              <span className="flex items-center gap-1"><i className="h-3 w-3 rounded-sm bg-blue-600" />Nuevas de hoy</span>
+              <span className="flex items-center gap-1"><i className="h-3 w-3 rounded-sm bg-amber-500" />De días anteriores</span>
             </span>
-            <span className="w-20 text-right">En proceso</span>
-            <span className="w-20 text-right">Pendientes</span>
+            <span className="w-16 text-right">Nuevas</span>
+            <span className="w-20 text-right">Anteriores</span>
           </div>
           {porEstacion.map((e) => (
             <div key={e.estacion} className="flex items-center gap-2 border-t border-slate-100 py-2 text-sm">
               <span className="w-28 shrink-0 font-semibold">{e.estacion}</span>
               <div className="flex h-4 flex-1 gap-0.5">
-                <div className="rounded-sm bg-blue-600" style={{ width: `${(e.enProceso / maxCarga) * 100}%` }} />
-                <div className="rounded-sm bg-slate-300" style={{ width: `${(e.pendientes / maxCarga) * 100}%` }} />
+                <div className="rounded-sm bg-blue-600" style={{ width: `${(e.nuevas / maxCarga) * 100}%` }} />
+                <div className="rounded-sm bg-amber-500" style={{ width: `${(e.atrasadas / maxCarga) * 100}%` }} />
               </div>
-              <span className="w-20 text-right font-semibold text-blue-700">{e.enProceso}</span>
-              <span className="w-20 text-right text-slate-600">{e.pendientes}</span>
+              <span className="w-16 text-right font-semibold text-blue-700">{e.nuevas}</span>
+              <span className="w-20 text-right font-semibold text-amber-700">{e.atrasadas}</span>
             </div>
           ))}
         </section>
@@ -632,11 +672,11 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
           const piezas = piezasDe(e);
           const notas = datos.comentarios.filter((c) => piezas.some((p) => p.id === c.pieza_id));
           return (
-            <article key={e.id} className={`flex flex-col overflow-hidden rounded-xl border bg-white ${atrasado(e) ? 'border-red-300' : 'border-slate-200'}`}>
-              <div className={`border-b px-4 py-3 ${atrasado(e) ? 'border-red-100 bg-red-50' : 'border-slate-100'}`}>
+            <article key={e.id} className={`flex flex-col overflow-hidden rounded-xl border bg-white ${atrasado(e) ? 'border-2 border-red-900' : 'border-slate-200'}`}>
+              <div className={`border-b px-4 py-3 ${atrasado(e) ? 'border-red-900 bg-red-900 text-white' : 'border-slate-100'}`}>
                 <div className="flex justify-between gap-2 text-sm font-bold">
                   <span>{orden(e)?.codigo}</span>
-                  <span className={atrasado(e) ? 'text-red-600' : 'text-amber-700'}>{atrasado(e) ? 'RETRASADO' : enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
+                  <span className={atrasado(e) ? 'text-white' : 'text-amber-700'}>{atrasado(e) ? 'RETRASADO' : enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
                 </div>
                 <h3 className="text-2xl font-semibold">{e.nombre}</h3>
               </div>
@@ -662,7 +702,7 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
                 </div>
                 {notas.length > 0 && (
                   <details>
-                    <summary className="cursor-pointer font-bold">Bitácora ({notas.length})</summary>
+                    <summary className="cursor-pointer font-bold">Comentarios ({notas.length})</summary>
                     {notas.map((c) => (
                       <div key={c.id} className="mt-2 rounded-lg bg-slate-100 p-2">
                         <div className="text-xs font-bold text-slate-600">

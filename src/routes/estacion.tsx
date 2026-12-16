@@ -2,13 +2,13 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
-  ESTACIONES, Bitacora, Encabezado, caja, boton, botonSuave, color, crearCliente, fechaHora, hoyBogota,
+  ESTACIONES, Comentarios, Encabezado, diaCorto, caja, boton, botonSuave, color, crearCliente, fechaHora, hoyBogota,
   type Comentario,
 } from '@/lib/frozz';
 
 type Tarea = {
   id: string; titulo: string | null; avance: number; link_planos: string | null;
-  reportado_por: string | null; reportado_en: string | null; comentarios: Comentario[];
+  pendiente_desde: string | null; reportado_por: string | null; reportado_en: string | null; comentarios: Comentario[];
   equipos: { nombre: string; ordenes_trabajo: { codigo: string } };
 };
 
@@ -18,14 +18,14 @@ async function atender(request: Request) {
   const body: any = await request.json().catch(() => ({}));
   if (!ESTACIONES.includes(body.estacion)) return Response.json({ error: 'Estación desconocida' }, { status: 400 });
 
-  // Lo programado para hoy (o antes) y sin terminar.
-  const columnas = 'id, titulo, avance, link_planos, reportado_por, reportado_en, comentarios(*), equipos(nombre, ordenes_trabajo(codigo))';
+  // Solo lo asignado o confirmado hoy, y sin terminar.
+  const columnas = 'id, titulo, avance, link_planos, pendiente_desde, reportado_por, reportado_en, comentarios(*), equipos(nombre, ordenes_trabajo(codigo))';
 
   if (body.accion === 'lista') {
     const [tareas, operarios] = await Promise.all([
       db.from('piezas').select(columnas)
-        .eq('estacion', body.estacion).eq('aplica', true).lt('avance', 100).lte('fecha_programada', hoyBogota())
-        .order('fecha_programada').order('creada_en')
+        .eq('estacion', body.estacion).eq('aplica', true).lt('avance', 100).eq('fecha_programada', hoyBogota())
+        .order('pendiente_desde').order('creada_en')
         .order('creado_en', { referencedTable: 'comentarios' }),
       db.from('operarios').select('nombre').eq('estacion', body.estacion).eq('activo', true).order('nombre'),
     ]);
@@ -39,7 +39,7 @@ async function atender(request: Request) {
   if (!autor.data.length) return Response.json({ error: 'Elige tu nombre' }, { status: 400 });
 
   const vigente = await db.from('piezas').select('id')
-    .eq('id', body.id).eq('estacion', body.estacion).eq('aplica', true).lt('avance', 100).lte('fecha_programada', hoyBogota());
+    .eq('id', body.id).eq('estacion', body.estacion).eq('aplica', true).lt('avance', 100).eq('fecha_programada', hoyBogota());
   if (vigente.error) throw new Error(vigente.error.message);
   if (!vigente.data.length) return Response.json({ error: 'Esta tarea ya no está en la lista' }, { status: 409 });
 
@@ -224,6 +224,9 @@ function Ficha({ tarea, estacion, puede, enviar }: {
         <h2 className="text-2xl font-semibold">{tarea.equipos.nombre}{tarea.titulo ? ` · ${tarea.titulo}` : ''}</h2>
       </div>
       <div className="space-y-4 p-4">
+        {tarea.pendiente_desde && tarea.pendiente_desde < hoyBogota() && (
+          <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Pendiente desde el {diaCorto(tarea.pendiente_desde)}</p>
+        )}
         {tarea.link_planos && (
           <a href={tarea.link_planos} target="_blank" rel="noreferrer" className={`${boton} inline-block`}>Abrir planos</a>
         )}
@@ -234,16 +237,16 @@ function Ficha({ tarea, estacion, puede, enviar }: {
         {tarea.reportado_en && (
           <p className="text-sm text-slate-600">Último reporte: {tarea.reportado_por}, {fechaHora(tarea.reportado_en)}</p>
         )}
-        {!puede && <p className="text-sm font-bold text-amber-700">Elige tu nombre arriba para reportar o anotar.</p>}
+        {!puede && <p className="text-sm font-bold text-amber-700">Elige tu nombre arriba para reportar o comentar.</p>}
         <div className="flex flex-wrap gap-2">
           <button className={botonSuave} disabled={!puede || ocupado} onClick={() => reportar(avance)}>Guardar avance</button>
           <button className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={!puede || ocupado} onClick={() => (confirmar ? reportar(100) : setConfirmar(true))}>
             {confirmar ? 'Toca otra vez para confirmar' : 'Marcar como terminada'}
           </button>
         </div>
-        <Bitacora
+        <Comentarios
           lista={tarea.comentarios}
-          agregar={async (texto) => (puede ? enviar({ accion: 'comentar', id: tarea.id, texto }, 'Anotación registrada') : false)}
+          agregar={async (texto) => (puede ? enviar({ accion: 'comentar', id: tarea.id, texto }, 'Comentario agregado') : false)}
         />
       </div>
     </article>

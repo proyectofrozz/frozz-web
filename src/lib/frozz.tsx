@@ -23,6 +23,8 @@ export const hoyBogota = (d: Date = new Date()) =>
 // Las fechas sin hora se muestran tal cual, sin correrse un día.
 export const fecha = (f: string | null) =>
   f ? new Date(`${f}T00:00:00Z`).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'Sin fecha';
+export const diaCorto = (f: string) =>
+  new Date(`${f}T00:00:00Z`).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const fechaHora = (f: string) =>
   new Date(f).toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' });
 
@@ -51,15 +53,15 @@ export function Encabezado({ titulo, children }: { titulo: string; children?: Re
   );
 }
 
-export function Bitacora({ lista, agregar }: { lista: Comentario[]; agregar: (texto: string) => Promise<boolean> }) {
+export function Comentarios({ lista, agregar }: { lista: Comentario[]; agregar: (texto: string) => Promise<boolean> }) {
   const [texto, setTexto] = useState('');
   const [ocupado, setOcupado] = useState(false);
   return (
     <section className="rounded-lg border border-slate-200">
       <h4 className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
-        Bitácora de la estación
+        Comentarios ({lista.length})
       </h4>
-      {!lista.length && <p className="px-3 py-3 text-sm text-slate-500">Sin anotaciones.</p>}
+      {!lista.length && <p className="px-3 py-3 text-sm text-slate-500">Sin comentarios.</p>}
       <ul className="divide-y divide-slate-100">
         {lista.map((c) => (
           <li key={c.id} className="grid gap-1 px-3 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
@@ -73,7 +75,7 @@ export function Bitacora({ lista, agregar }: { lista: Comentario[]; agregar: (te
         ))}
       </ul>
       <div className="flex flex-col gap-2 border-t border-slate-200 p-3 sm:flex-row sm:items-end">
-        <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder="Nueva anotación" className={campo} />
+        <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder="Escribe un comentario" className={campo} />
         <button
           className={boton}
           disabled={ocupado || !texto.trim()}
@@ -83,7 +85,7 @@ export function Bitacora({ lista, agregar }: { lista: Comentario[]; agregar: (te
             setOcupado(false);
           }}
         >
-          Registrar
+          Agregar comentario
         </button>
       </div>
     </section>
