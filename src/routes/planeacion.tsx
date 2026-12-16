@@ -56,7 +56,7 @@ async function atender(request: Request) {
       leerTodo(db, 'piezas', 'creada_en'),
       leerTodo(db, 'comentarios', 'creado_en'),
     ]);
-    return Response.json({ ordenes, equipos, piezas, comentarios });
+    return Response.json({ ordenes, equipos, piezas: piezas.filter((p) => ESTACIONES.includes(p.estacion)), comentarios });
   }
 
   if (body.accion === 'guardar') {
@@ -123,6 +123,7 @@ function Planeacion() {
   const [token, setToken] = useState<string | null>(null);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [pestana, setPestana] = useState<'hoy' | 'resultados'>('hoy');
+  const [buscar, setBuscar] = useState('');
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
@@ -208,7 +209,8 @@ function Planeacion() {
   }
 
   const hoy = hoyBogota();
-  const equipo = datos?.equipos.find((e) => e.id === equipoId);
+  const equipo = datos?.equipos.find((e) => e.id === equipoId) ??
+    datos?.equipos.find((e) => e.ot_id === datos.ordenes[0]?.id);
   const orden = (e: Equipo) => datos?.ordenes.find((o) => o.id === e.ot_id);
   // Lo de días anteriores no llega a la estación hasta que el ingeniero lo confirme.
   const paraHoy = (p: Pieza) => p.aplica && p.avance < 100 && p.fecha_programada === hoy;
@@ -241,7 +243,7 @@ function Planeacion() {
             <a href="/" className={botonSuave}>Inicio</a>
             <button className={botonSuave} onClick={salir}>Salir</button>
       </Encabezado>
-      <div className="mx-auto max-w-6xl space-y-4 p-4">
+      <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
 
         {error && <p className="font-semibold text-red-600">{error}</p>}
         {aviso && <p className="font-semibold text-green-600">{aviso}</p>}
@@ -259,14 +261,14 @@ function Planeacion() {
         {datos && pestana === 'hoy' && (
           <>
             {porConfirmar.length > 0 && (
-              <section className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
-                <h2 className="font-semibold">Pendientes por confirmar ({porConfirmar.length})</h2>
+              <section className="rounded-xl border border-amber-300 bg-amber-50 p-5">
+                <h2 className="text-lg font-semibold">Pendientes por confirmar ({porConfirmar.length})</h2>
                 <p className="mb-2 text-sm text-slate-700">No se terminaron. La estación no las ve hasta que las confirmes.</p>
                 <ul className="divide-y divide-amber-200">
                   {porConfirmar.map((p) => {
                     const e = datos.equipos.find((x) => x.id === p.equipo_id)!;
                     return (
-                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div>
                           <div className="font-bold">{orden(e)?.codigo}</div>
                           <div className="text-sm">{e.nombre}, {p.titulo ?? p.estacion} ({p.avance}%)</div>
@@ -283,61 +285,92 @@ function Planeacion() {
               </section>
             )}
 
-            <section className={caja}>
-              <h2 className="mb-2 font-semibold">Programado para hoy</h2>
+            <section className="rounded-xl border border-slate-200 bg-white">
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+                <h2 className="text-lg font-semibold">Programado para hoy</h2>
+                <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-800">Tareas: {datos.piezas.filter(paraHoy).length}</span>
+              </div>
               {!datos.piezas.some(paraHoy) && (
-                <p className="text-sm text-muted-foreground">Nada todavía. Elige un equipo y marca sus piezas.</p>
+                <p className="px-5 py-4 text-sm text-slate-500">Nada todavía. Elige un equipo y asigna sus estaciones.</p>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
                 {datos.equipos.filter((e) => datos.piezas.some((p) => p.equipo_id === e.id && paraHoy(p))).map((e) => (
-                  <button key={e.id} className={`${botonSuave} text-left`} onClick={() => setEquipoId(e.id)}>
-                    <b className="block text-base">{orden(e)?.codigo}</b>
-                    <span className="block">{e.nombre}</span>
-                    <span className="block text-xs font-normal">
-                      {datos.piezas.filter((p) => p.equipo_id === e.id && paraHoy(p)).map((p) => p.titulo ?? p.estacion).join(', ')}
+                  <button key={e.id} onClick={() => setEquipoId(e.id)} className={`rounded-lg border p-3 text-left transition hover:border-blue-400 ${e.id === equipo?.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200'}`}>
+                    <span className="block font-bold">{orden(e)?.codigo}</span>
+                    <span className="block text-sm text-slate-600">{e.nombre}</span>
+                    <span className="mt-2 flex flex-wrap gap-1">
+                      {datos.piezas.filter((p) => p.equipo_id === e.id && paraHoy(p))
+                        .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion))
+                        .map((p) => (
+                          <span key={p.id} className="rounded border-l-4 bg-slate-100 px-2 py-0.5 text-xs font-semibold" style={{ borderColor: color(p.estacion) }}>
+                            {p.titulo ?? p.estacion}
+                          </span>
+                        ))}
                     </span>
                   </button>
                 ))}
               </div>
             </section>
 
-            <div className="grid gap-4 md:grid-cols-[18rem_1fr]">
-              <nav className="space-y-3">
-                {datos.ordenes.map((o) => (
-                  <div key={o.id} className={caja}>
-                    <div className="text-base font-bold">{o.codigo}</div>
-                    <div className="mb-2 text-xs text-muted-foreground">{o.cliente}</div>
-                    {datos.equipos.filter((e) => e.ot_id === o.id).map((e) => (
-                      <button
-                        key={e.id}
-                        onClick={() => setEquipoId(e.id)}
-                        className={`mb-1 flex w-full justify-between ${e.id === equipoId ? boton : botonSuave}`}
-                      >
-                        <span>{e.nombre}</span>
-                        <span>{e.avance_general}%</span>
-                      </button>
-                    ))}
-                  </div>
-                ))}
+            <div className="grid items-start gap-5 lg:grid-cols-[20rem_1fr]">
+              <nav className="overflow-hidden rounded-xl border border-slate-200 bg-white lg:sticky lg:top-4">
+                <div className="border-b border-slate-200 p-3">
+                  <h2 className="mb-2 font-semibold">Proyectos</h2>
+                  <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar proyecto, cliente o equipo" className={`${campo} !text-sm`} />
+                </div>
+                <div className="max-h-[70vh] overflow-y-auto">
+                  {datos.ordenes.map((o) => {
+                    const lista = datos.equipos.filter((e) => e.ot_id === o.id && `${o.codigo} ${o.cliente} ${e.nombre}`.toLowerCase().includes(buscar.toLowerCase()));
+                    if (!lista.length) return null;
+                    return (
+                      <div key={o.id} className="border-b border-slate-100 p-3">
+                        <div className="font-bold">{o.codigo}</div>
+                        <div className="mb-2 text-xs text-slate-500">{o.cliente}</div>
+                        {lista.map((e) => (
+                          <button key={e.id} onClick={() => setEquipoId(e.id)} className={`mb-1 block w-full rounded-lg border-l-4 px-3 py-2 text-left ${e.id === equipo?.id ? 'border-blue-700 bg-blue-50' : 'border-transparent hover:bg-slate-50'}`}>
+                            <span className="flex justify-between text-sm font-semibold"><span>{e.nombre}</span><span className="text-slate-500">{e.avance_general}%</span></span>
+                            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-200">
+                              <span className="block h-full bg-blue-700" style={{ width: `${e.avance_general}%` }} />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
               </nav>
 
               <section className="space-y-3">
-                {!equipo && <p className="text-muted-foreground">Elige un equipo de la lista.</p>}
                 {equipo && (
                   <>
-                    <div className={caja}>
-                      <h2 className="text-2xl font-bold">{orden(equipo)?.codigo}</h2>
-                      <p className="text-lg font-semibold">{equipo.nombre}</p>
-                      <p className="text-sm text-muted-foreground">
-                        <span className="mr-6">Responsable: {equipo.persona_a_cargo ?? 'Sin asignar'}</span>
-                        <span>Entrega: {fecha(equipo.fecha_entrega)}</span>
-                      </p>
-                      <div className="mt-2 h-3 overflow-hidden rounded-full border border-border">
-                        <div className="h-full bg-primary" style={{ width: `${equipo.avance_general}%` }} />
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-4">
+                        <div>
+                          <h2 className="text-3xl font-bold tracking-tight">{orden(equipo)?.codigo}</h2>
+                          <p className="text-lg font-semibold text-slate-700">{equipo.nombre}</p>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-3xl font-bold text-blue-800">{equipo.avance_general}%</div>
+                          <div className="text-xs text-slate-500">Avance general</div>
+                        </div>
                       </div>
-                      <p className="mt-1 font-bold">Avance general: {equipo.avance_general}%</p>
+                      <div className="h-2 bg-slate-100"><div className="h-full bg-blue-700" style={{ width: `${equipo.avance_general}%` }} /></div>
+                      <dl className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-4">
+                        {[
+                          ['Cliente', orden(equipo)?.cliente],
+                          ['Responsable', equipo.persona_a_cargo ?? 'Sin asignar'],
+                          ['Entrega', fecha(equipo.fecha_entrega)],
+                          ['Prioridad', equipo.prioridad ?? 'Sin prioridad'],
+                        ].map(([nombre, valor]) => (
+                          <div key={nombre}>
+                            <dt className="text-xs text-slate-500">{nombre}</dt>
+                            <dd className="font-semibold">{valor}</dd>
+                          </div>
+                        ))}
+                      </dl>
                     </div>
 
+                    <h3 className="pt-2 text-sm font-semibold text-slate-600">Estaciones del equipo</h3>
                     {datos.piezas
                       .filter((p) => p.equipo_id === equipo.id)
                       .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion))
@@ -369,7 +402,7 @@ function Planeacion() {
                       ))}
 
                     <form
-                      className={`${caja} flex flex-wrap gap-2`}
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4"
                       onSubmit={(e) => {
                         e.preventDefault();
                         const form = e.currentTarget;
@@ -382,10 +415,11 @@ function Planeacion() {
                         });
                       }}
                     >
+                      <span className="w-full text-sm font-semibold">Agregar tarea adicional (retrabajo o ajuste)</span>
                       <select name="estacion" className={`${campo} !w-auto`}>
                         {ESTACIONES.map((s) => <option key={s}>{s}</option>)}
                       </select>
-                      <input name="titulo" required placeholder="Tarea adicional (ej. retrabajo de soporte)" className={`${campo} !w-auto flex-1`} />
+                      <input name="titulo" required placeholder="Describe la tarea" className={`${campo} !w-auto flex-1`} />
                       <button className={boton} disabled={ocupado}>Agregar</button>
                     </form>
                   </>
@@ -403,52 +437,83 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
   pieza: Pieza; hoy: string; ocupado: boolean; guardar: (cambios: object) => void;
   comentarios: Comentario[]; comentar: (texto: string) => Promise<boolean>;
 }) {
-  // null = sin tocar, para no pisar lo que reporte un operario mientras tanto.
   const [link, setLink] = useState<string | null>(null);
-  const programada = pieza.fecha_programada === hoy && pieza.avance < 100;
-  const atrasada = !!pieza.fecha_programada && pieza.fecha_programada < hoy && pieza.avance < 100;
+  const terminada = pieza.avance === 100;
+  const programada = !terminada && pieza.fecha_programada === hoy;
+  const atrasada = !terminada && !!pieza.fecha_programada && pieza.fecha_programada < hoy;
+
+  const estado = !pieza.aplica ? ['No aplica', 'bg-slate-200 text-slate-600']
+    : terminada ? ['Terminada', 'bg-green-100 text-green-800']
+    : programada ? ['Asignada para hoy', 'bg-blue-700 text-white']
+    : atrasada ? ['Por confirmar', 'bg-amber-200 text-amber-900']
+    : ['Sin asignar', 'border border-slate-300 text-slate-600'];
+  const opcion = (activa: boolean) =>
+    `px-3 py-1.5 text-xs font-semibold ${activa ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'}`;
 
   return (
-    <div className={`overflow-hidden rounded-xl border border-slate-200 border-l-4 bg-white ${pieza.aplica ? '' : 'opacity-50'}`} style={{ borderLeftColor: color(pieza.estacion) }}>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <h3 className="text-lg font-semibold">
-          {pieza.estacion}{pieza.es_adicional ? ` · ${pieza.titulo}` : ''}
-          <span className="ml-3 text-sm font-medium text-slate-500">Avance reportado: {pieza.avance}%</span>
-        </h3>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1 text-sm font-bold">
-            <input type="checkbox" checked={pieza.aplica} disabled={ocupado} onChange={(e) => guardar({ aplica: e.target.checked })} />
-            Aplica
-          </label>
-          {pieza.aplica && pieza.avance < 100 && (
-            <button className={programada ? boton : botonSuave} disabled={ocupado} onClick={() => guardar({ fecha_programada: programada ? null : hoy })}>
-              {programada ? 'Programada para hoy' : atrasada ? 'Confirmar para hoy' : 'Hacer hoy'}
-            </button>
+    <div
+      className={`rounded-xl border border-l-4 ${!pieza.aplica ? 'border-dashed border-slate-300 bg-slate-50' : programada ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-white'}`}
+      style={{ borderLeftColor: pieza.aplica ? color(pieza.estacion) : undefined }}
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+        <div className="min-w-48 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className={`text-lg font-semibold ${pieza.aplica ? '' : 'text-slate-500'}`}>
+              {pieza.estacion}{pieza.es_adicional ? ` · ${pieza.titulo}` : ''}
+            </h3>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${estado[1]}`}>{estado[0]}</span>
+          </div>
+          {pieza.aplica ? (
+            <div className="mt-2 flex items-center gap-2">
+              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-slate-200">
+                <div className="h-full" style={{ width: `${pieza.avance}%`, background: color(pieza.estacion) }} />
+              </div>
+              <span className="text-xs text-slate-500">{pieza.avance}% reportado</span>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">Este equipo no pasa por esta estación.</p>
           )}
+        </div>
+
+        <div role="group" aria-label={`¿${pieza.estacion} aplica para este equipo?`} className="flex overflow-hidden rounded-lg border border-slate-300">
+          <button className={opcion(pieza.aplica)} aria-pressed={pieza.aplica} disabled={ocupado || pieza.aplica} onClick={() => guardar({ aplica: true })}>Aplica</button>
+          <button className={opcion(!pieza.aplica)} aria-pressed={!pieza.aplica} disabled={ocupado || !pieza.aplica} onClick={() => guardar({ aplica: false, fecha_programada: null })}>No aplica</button>
+        </div>
+
+        <div className="flex w-48 justify-end">
+          {pieza.aplica && !terminada && (programada ? (
+            <button className="w-full rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" disabled={ocupado} onClick={() => guardar({ fecha_programada: null })}>
+              Quitar de hoy
+            </button>
+          ) : (
+            <button className={`${boton} w-full`} disabled={ocupado} onClick={() => guardar({ fecha_programada: hoy })}>
+              {atrasada ? 'Confirmar para hoy' : 'Asignar para hoy'}
+            </button>
+          ))}
         </div>
       </div>
 
       {pieza.aplica && (
-        <details className="p-4">
-          <summary className="cursor-pointer text-base font-bold">Planos y comentarios ({comentarios.length})</summary>
-          <div className="mt-3 space-y-3">
-            <input value={link ?? pieza.link_planos ?? ''} onChange={(e) => setLink(e.target.value)} placeholder="Enlace de los planos (https://...)" className={campo} />
-            {pieza.reportado_en && <p className="text-sm text-slate-600">Último reporte: {pieza.reportado_por}, {fechaHora(pieza.reportado_en)}</p>}
-            <div className="flex flex-wrap items-center gap-3">
-            <button
-              className={boton}
-              disabled={ocupado || link === null}
-              onClick={() => {
-                guardar({ link_planos: link });
-                setLink(null);
-              }}
-            >
-              Guardar planos
-            </button>
-              {pieza.link_planos && (
-                <a href={pieza.link_planos} target="_blank" rel="noreferrer" className={botonSuave}>Abrir planos</a>
-              )}
+        <details className="group border-t border-slate-100">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <span>Planos y comentarios</span>
+            <span className="flex items-center gap-3 text-xs font-medium text-slate-500">
+              {pieza.link_planos ? 'Con planos' : 'Sin planos'} · Comentarios: {comentarios.length}
+              <span aria-hidden className="transition group-open:rotate-180">▼</span>
+            </span>
+          </summary>
+          <div className="space-y-4 px-4 pb-4 pt-2">
+            <div>
+              <label className="text-sm font-semibold">Enlace de los planos</label>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <input value={link ?? pieza.link_planos ?? ''} onChange={(e) => setLink(e.target.value)} placeholder="https://..." className={`${campo} !w-auto min-w-48 flex-1 !text-sm`} />
+                <button className={boton} disabled={ocupado || link === null} onClick={() => { guardar({ link_planos: link }); setLink(null); }}>Guardar</button>
+                {pieza.link_planos && (
+                  <a href={pieza.link_planos} target="_blank" rel="noreferrer" className={botonSuave}>Abrir planos</a>
+                )}
+              </div>
             </div>
+            {pieza.reportado_en && <p className="text-sm text-slate-600">Último reporte: {pieza.reportado_por}, {fechaHora(pieza.reportado_en)}</p>}
             <Comentarios lista={comentarios} agregar={comentar} />
           </div>
         </details>

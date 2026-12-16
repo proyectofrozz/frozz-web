@@ -2,9 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
-export const ESTACIONES = [
-  'Diseño', 'Corte', 'Doblez', 'Soldadura', 'Pintura', 'Ensamblaje', 'Refrigeración', 'Eléctrica',
-];
+export const ESTACIONES = ['Corte', 'Doblez', 'Soldadura', 'Pintura', 'Ensamblaje', 'Eléctrica'];
 
 const VARIABLE: Record<string, string> = {
   'Diseño': 'design', 'Corte': 'cutting', 'Doblez': 'bending', 'Soldadura': 'welding',
@@ -43,7 +41,7 @@ export const botonSuave = 'rounded-lg border border-slate-300 bg-white px-4 py-2
 
 export function Encabezado({ titulo, children }: { titulo: string; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b-4 bg-white px-6 py-4" style={{ borderImage: 'linear-gradient(90deg, #0d5ca8 60%, #6ec1e4) 1' }}>
       <div>
         <div className="text-xs font-semibold uppercase tracking-[0.25em] text-blue-800">Frozz</div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">{titulo}</h1>

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ArrowRight, Factory, HardHat, LayoutDashboard, Lock } from 'lucide-react';
+import { ArrowRight, HardHat, LayoutDashboard, Lock } from 'lucide-react';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [{ title: 'FROZZ MES — Producción' }] }),
@@ -21,17 +21,18 @@ const ENTRADAS = [
 
 function Inicio() {
   return (
-    <main className="flex min-h-screen flex-col items-center bg-slate-100 p-6 text-slate-900">
-      <div className="flex w-full flex-1 items-center justify-center">
-        <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-md">
+    <main className="relative flex min-h-screen flex-col items-center overflow-hidden p-6 text-slate-900" style={{ background: 'linear-gradient(135deg, #08396b 0%, #0d5ca8 60%, #1b7fc4 100%)' }}>
+      {/* Franjas inclinadas, inspiradas en los trazos de la marca */}
+      <div aria-hidden className="pointer-events-none absolute -left-1/4 bottom-[14%] h-28 w-[150%] -rotate-[9deg] bg-[#6ec1e4]/25" />
+      <div aria-hidden className="pointer-events-none absolute -left-1/4 bottom-[4%] h-10 w-[150%] -rotate-[9deg] bg-white/15" />
+      <div className="relative flex w-full flex-1 items-center justify-center">
+        <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <header className="flex items-center gap-4 border-b border-slate-200 px-8 py-7">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-blue-800 text-white">
-              <Factory className="h-7 w-7" strokeWidth={1.75} />
-            </span>
-            <div>
-              <div className="text-sm font-bold uppercase tracking-[0.35em] text-blue-800">Frozz</div>
-              <h1 className="text-2xl font-semibold tracking-tight">Seguimiento de producción</h1>
+            <div className="border-r border-slate-200 pr-5">
+              <div className="text-3xl font-black italic tracking-tight text-[#0d5ca8]">FROZZ</div>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.45em] text-slate-500">Colombia</div>
             </div>
+            <h1 className="text-2xl font-semibold tracking-tight">Seguimiento de producción</h1>
           </header>
 
           <div className="px-8 py-7">
@@ -58,7 +59,7 @@ function Inicio() {
           </div>
         </div>
       </div>
-      <footer className="pt-6 text-xs text-slate-500">FROZZ Colombia S.A.S. · Sistema de ejecución de manufactura</footer>
+      <footer className="relative pt-6 text-xs text-white/80">FROZZ Colombia S.A.S. · Sistema de ejecución de manufactura</footer>
     </main>
   );
 }
