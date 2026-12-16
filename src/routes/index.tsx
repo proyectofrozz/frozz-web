@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { FondoFrozz } from '@/lib/frozz';
 import { ArrowRight, HardHat, LayoutDashboard, Lock } from 'lucide-react';
 
 export const Route = createFileRoute('/')({
@@ -21,11 +22,7 @@ const ENTRADAS = [
 
 function Inicio() {
   return (
-    <main className="relative flex min-h-screen flex-col items-center overflow-hidden p-6 text-slate-900" style={{ background: 'linear-gradient(135deg, #08396b 0%, #0d5ca8 60%, #1b7fc4 100%)' }}>
-      {/* Franjas inclinadas, inspiradas en los trazos de la marca */}
-      <div aria-hidden className="pointer-events-none absolute -left-1/4 bottom-[14%] h-28 w-[150%] -rotate-[9deg] bg-[#6ec1e4]/25" />
-      <div aria-hidden className="pointer-events-none absolute -left-1/4 bottom-[4%] h-10 w-[150%] -rotate-[9deg] bg-white/15" />
-      <div className="relative flex w-full flex-1 items-center justify-center">
+    <FondoFrozz>
         <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <header className="flex items-center gap-4 border-b border-slate-200 px-8 py-7">
             <div className="border-r border-slate-200 pr-5">
@@ -58,8 +55,6 @@ function Inicio() {
             </nav>
           </div>
         </div>
-      </div>
-      <footer className="relative pt-6 text-xs text-white/80">FROZZ Colombia S.A.S. · Sistema de ejecución de manufactura</footer>
-    </main>
+    </FondoFrozz>
   );
 }

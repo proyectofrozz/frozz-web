@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
-  ESTACIONES, Comentarios, Encabezado, caja, campo, boton, botonSuave, color, crearCliente,
+  ESTACIONES, Comentarios, Encabezado, FondoFrozz, caja, campo, boton, botonSuave, color, crearCliente,
   fecha, fechaHora, diaCorto, hoyBogota, type Comentario,
 } from '@/lib/frozz';
 
@@ -122,7 +122,7 @@ export const Route = createFileRoute('/planeacion')({
 function Planeacion() {
   const [token, setToken] = useState<string | null>(null);
   const [datos, setDatos] = useState<Datos | null>(null);
-  const [pestana, setPestana] = useState<'hoy' | 'resultados'>('hoy');
+  const [pestana, setPestana] = useState<'equipos' | 'hoy' | 'resultados'>('equipos');
   const [buscar, setBuscar] = useState('');
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -184,9 +184,9 @@ function Planeacion() {
 
   if (!token) {
     return (
-      <main className="grid min-h-screen place-items-center bg-background p-4 text-foreground">
+      <FondoFrozz>
         <form
-          className={`${caja} w-full max-w-sm space-y-3`}
+          className={`${caja} w-full max-w-sm space-y-3 !p-6 shadow-2xl`}
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
@@ -198,17 +198,25 @@ function Planeacion() {
             });
           }}
         >
-          <h1 className="text-xl font-semibold">FROZZ · Planeación</h1>
+          <div className="text-3xl font-black italic tracking-tight text-[#0d5ca8]">FROZZ</div>
+          <h1 className="text-lg font-semibold">Ingeniería y Gerencia</h1>
           <input name="correo" type="email" required placeholder="Correo" className={campo} />
           <input name="clave" type="password" required placeholder="Clave" className={campo} />
           {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
           <button className={`${boton} w-full`} disabled={ocupado}>Entrar</button>
         </form>
-      </main>
+      </FondoFrozz>
     );
   }
 
   const hoy = hoyBogota();
+  const abrir = (id: string) => {
+    setEquipoId(id);
+    setBuscar('');
+    setPestana('hoy');
+    // Espera a que se pinte la pestaña y baja hasta el equipo elegido.
+    setTimeout(() => document.getElementById('detalle-equipo')?.scrollIntoView({ behavior: 'smooth' }), 50);
+  };
   const equipo = datos?.equipos.find((e) => e.id === equipoId) ??
     datos?.equipos.find((e) => e.ot_id === datos.ordenes[0]?.id);
   const orden = (e: Equipo) => datos?.ordenes.find((o) => o.id === e.ot_id);
@@ -249,13 +257,27 @@ function Planeacion() {
         {aviso && <p className="font-semibold text-green-600">{aviso}</p>}
         {!datos && !error && <p>Cargando...</p>}
 
-        <div className="flex gap-2">
-          <button className={pestana === 'hoy' ? boton : botonSuave} onClick={() => setPestana('hoy')}>Asignaciones del día</button>
-          <button className={pestana === 'resultados' ? boton : botonSuave} onClick={() => setPestana('resultados')}>Resultados</button>
+        <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
+          {([['equipos', 'Equipos'], ['hoy', 'Asignaciones del día'], ['resultados', 'Resultados']] as const).map(([id, nombre]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={pestana === id}
+              onClick={() => setPestana(id)}
+              className={`-mb-px border-b-4 px-5 py-3 text-base font-semibold ${pestana === id ? 'border-blue-700 text-blue-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+            >
+              {nombre}
+              {id === 'hoy' && porConfirmar.length > 0 && (
+                <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-900">{porConfirmar.length}</span>
+              )}
+            </button>
+          ))}
         </div>
 
+        {datos && pestana === 'equipos' && <Fichas datos={datos} hoy={hoy} abrir={abrir} />}
+
         {datos && pestana === 'resultados' && (
-          <Resultados datos={datos} hoy={hoy} abrir={(id) => { setEquipoId(id); setPestana('hoy'); }} />
+          <Resultados datos={datos} hoy={hoy} abrir={abrir} />
         )}
 
         {datos && pestana === 'hoy' && (
@@ -340,7 +362,7 @@ function Planeacion() {
                 </div>
               </nav>
 
-              <section className="space-y-3">
+              <section id="detalle-equipo" className="scroll-mt-4 space-y-3">
                 {equipo && (
                   <>
                     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -354,7 +376,7 @@ function Planeacion() {
                           <div className="text-xs text-slate-500">Avance general</div>
                         </div>
                       </div>
-                      <div className="h-2 bg-slate-100"><div className="h-full bg-blue-700" style={{ width: `${equipo.avance_general}%` }} /></div>
+                      <div className="mx-5 h-3 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-700" style={{ width: `${equipo.avance_general}%` }} /></div>
                       <dl className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-4">
                         {[
                           ['Cliente', orden(equipo)?.cliente],
@@ -582,7 +604,6 @@ function Pastel({ datos }: { datos: { nombre: string; cantidad: number }[] }) {
 }
 
 function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (id: string) => void }) {
-  const [buscar, setBuscar] = useState('');
   const [detalle, setDetalle] = useState<string | null>(null);
   const orden = (e: Equipo) => datos.ordenes.find((o) => o.id === e.ot_id);
   const piezasDe = (e: Equipo) =>
@@ -654,10 +675,6 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
       filas: datos.piezas.filter((p) => p.aplica && p.estacion === mayor.estacion && p.fecha_programada && p.avance < 100).map(tarea) },
   ];
   const abierto = indicadores.find((i) => i.id === detalle);
-
-  const visibles = datos.equipos
-    .filter((e) => `${orden(e)?.codigo} ${orden(e)?.cliente} ${e.nombre}`.toLowerCase().includes(buscar.toLowerCase()))
-    .sort((a, b) => Number(atrasado(b)) - Number(atrasado(a)) || (a.fecha_entrega ?? '9').localeCompare(b.fecha_entrega ?? '9'));
 
   return (
     <div className="space-y-4">
@@ -732,8 +749,67 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
           ))}
         </div>
       </section>
+    </div>
+  );
+}
 
-      <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar código, cliente o equipo..." className={campo} />
+const SIN_FILTROS = { texto: '', orden: '', prioridad: '', responsable: '', estado: '' };
+
+function Fichas({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (id: string) => void }) {
+  const [filtro, setFiltro] = useState(SIN_FILTROS);
+  const orden = (e: Equipo) => datos.ordenes.find((o) => o.id === e.ot_id);
+  const piezasDe = (e: Equipo) =>
+    datos.piezas.filter((p) => p.equipo_id === e.id && p.aplica)
+      .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion));
+  const terminado = (e: Equipo) => { const p = piezasDe(e); return p.length > 0 && p.every((x) => x.avance === 100); };
+  const atrasado = (e: Equipo) => !terminado(e) && !!e.fecha_entrega && e.fecha_entrega < hoy;
+  const limite = hoyBogota(new Date(Date.now() + 15 * 86400000));
+  const enRiesgo = (e: Equipo) =>
+    !terminado(e) && !atrasado(e) && !!e.fecha_entrega && e.fecha_entrega <= limite && e.avance_general < 50;
+  const estadoDe = (e: Equipo) =>
+    terminado(e) ? 'Terminado' : atrasado(e) ? 'Retrasado' : enRiesgo(e) ? 'En riesgo' : 'A tiempo';
+  const unicos = (valores: (string | null | undefined)[]) => [...new Set(valores.filter(Boolean) as string[])].sort();
+
+  const visibles = datos.equipos
+    .filter((e) =>
+      `${orden(e)?.codigo} ${orden(e)?.cliente} ${e.nombre}`.toLowerCase().includes(filtro.texto.toLowerCase()) &&
+      (!filtro.orden || orden(e)?.codigo === filtro.orden) &&
+      (!filtro.prioridad || e.prioridad === filtro.prioridad) &&
+      (!filtro.responsable || e.persona_a_cargo === filtro.responsable) &&
+      (!filtro.estado || estadoDe(e) === filtro.estado))
+    .sort((a, b) => Number(atrasado(b)) - Number(atrasado(a)) || (a.fecha_entrega ?? '9').localeCompare(b.fecha_entrega ?? '9'));
+
+  const listas: [keyof typeof SIN_FILTROS, string, string[]][] = [
+    ['orden', 'Orden de trabajo', unicos(datos.ordenes.map((o) => o.codigo))],
+    ['prioridad', 'Prioridad', unicos(datos.equipos.map((e) => e.prioridad))],
+    ['responsable', 'Responsable', unicos(datos.equipos.map((e) => e.persona_a_cargo))],
+    ['estado', 'Estado', ['Retrasado', 'En riesgo', 'A tiempo', 'Terminado']],
+  ];
+
+  return (
+    <div className="space-y-5">
+      <section className={caja}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <label className="text-xs font-semibold text-slate-500">
+            Buscar
+            <input value={filtro.texto} onChange={(e) => setFiltro({ ...filtro, texto: e.target.value })} placeholder="Código, cliente o equipo" className={`${campo} mt-1 !text-sm text-slate-900`} />
+          </label>
+          {listas.map(([clave, nombre, opciones]) => (
+            <label key={clave} className="text-xs font-semibold text-slate-500">
+              {nombre}
+              <select value={filtro[clave]} onChange={(e) => setFiltro({ ...filtro, [clave]: e.target.value })} className={`${campo} mt-1 !text-sm text-slate-900`}>
+                <option value="">Todos</option>
+                {opciones.map((o) => <option key={o}>{o}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center justify-between text-sm text-slate-600">
+          <span>Equipos: {visibles.length} de {datos.equipos.length}</span>
+          <button className="font-semibold text-blue-700" onClick={() => setFiltro(SIN_FILTROS)}>Limpiar filtros</button>
+        </div>
+      </section>
+      {!visibles.length && <p className="text-slate-500">Ningún equipo coincide con los filtros.</p>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {visibles.map((e) => {
           const piezas = piezasDe(e);
