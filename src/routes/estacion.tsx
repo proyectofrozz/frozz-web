@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
-  ESTACIONES, Comentarios, Encabezado, caja, boton, botonSuave, colorFuerte, crearCliente, fechaHora, hoyBogota,
+  ESTACIONES, Bitacora, Encabezado, caja, boton, botonSuave, color, crearCliente, fechaHora, hoyBogota,
   type Comentario,
 } from '@/lib/frozz';
 
@@ -170,10 +170,10 @@ function Estacion() {
       <div className="mx-auto max-w-3xl space-y-4 p-4">
         {!estacion && (
           <>
-            <h2 className="text-xl font-black">¿En qué estación estás?</h2>
+            <h2 className="text-xl font-semibold">¿En qué estación estás?</h2>
             <div className="grid grid-cols-2 gap-3">
               {ESTACIONES.map((e) => (
-                <button key={e} className="rounded-2xl py-8 text-xl font-black text-white shadow" style={{ background: colorFuerte(e) }} onClick={() => elegirEstacion(e)}>
+                <button key={e} className="rounded-xl border border-slate-200 border-t-4 bg-white py-8 text-xl font-semibold text-slate-900" style={{ borderTopColor: color(e) }} onClick={() => elegirEstacion(e)}>
                   {e}
                 </button>
               ))}
@@ -218,32 +218,32 @@ function Ficha({ tarea, estacion, puede, enviar }: {
   }
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-card shadow">
-      <div className="px-4 py-3 text-white" style={{ background: colorFuerte(estacion) }}>
-        <div className="text-sm font-bold text-white/85">{tarea.equipos.ordenes_trabajo.codigo}</div>
-        <h2 className="text-2xl font-black">{tarea.equipos.nombre}{tarea.titulo ? ` · ${tarea.titulo}` : ''}</h2>
+    <article className="overflow-hidden rounded-xl border border-slate-200 border-t-4 bg-white" style={{ borderTopColor: color(estacion) }}>
+      <div className="border-b border-slate-100 px-4 py-3">
+        <div className="text-sm font-semibold text-slate-500">{tarea.equipos.ordenes_trabajo.codigo}</div>
+        <h2 className="text-2xl font-semibold">{tarea.equipos.nombre}{tarea.titulo ? ` · ${tarea.titulo}` : ''}</h2>
       </div>
       <div className="space-y-4 p-4">
         {tarea.link_planos && (
           <a href={tarea.link_planos} target="_blank" rel="noreferrer" className={`${boton} inline-block`}>Abrir planos</a>
         )}
-        <label className="block text-lg font-black">
+        <label className="block text-lg font-semibold">
           Avance: {avance}%
           <input type="range" min={0} max={95} step={5} value={avance} onChange={(e) => setCambio(Number(e.target.value))} className="w-full" />
         </label>
         {tarea.reportado_en && (
           <p className="text-sm text-slate-600">Último reporte: {tarea.reportado_por}, {fechaHora(tarea.reportado_en)}</p>
         )}
-        {!puede && <p className="text-sm font-bold text-amber-700">Elige tu nombre arriba para reportar o comentar.</p>}
+        {!puede && <p className="text-sm font-bold text-amber-700">Elige tu nombre arriba para reportar o anotar.</p>}
         <div className="flex flex-wrap gap-2">
           <button className={botonSuave} disabled={!puede || ocupado} onClick={() => reportar(avance)}>Guardar avance</button>
           <button className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={!puede || ocupado} onClick={() => (confirmar ? reportar(100) : setConfirmar(true))}>
             {confirmar ? 'Toca otra vez para confirmar' : 'Marcar como terminada'}
           </button>
         </div>
-        <Comentarios
+        <Bitacora
           lista={tarea.comentarios}
-          agregar={async (texto) => (puede ? enviar({ accion: 'comentar', id: tarea.id, texto }, 'Comentario agregado') : false)}
+          agregar={async (texto) => (puede ? enviar({ accion: 'comentar', id: tarea.id, texto }, 'Anotación registrada') : false)}
         />
       </div>
     </article>

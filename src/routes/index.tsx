@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ClipboardList, HardHat } from 'lucide-react';
-import { AZUL, Encabezado } from '@/lib/frozz';
+import { ChevronRight, ClipboardList, HardHat } from 'lucide-react';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [{ title: 'FROZZ MES — Producción' }] }),
@@ -8,22 +7,29 @@ export const Route = createFileRoute('/')({
 });
 
 const ENTRADAS = [
-  { href: '/estacion', titulo: 'Operarios', texto: 'Consulta el trabajo asignado a tu estación y reporta el avance.', Icono: HardHat, fondo: 'linear-gradient(135deg, #9a3412, #ea580c)' },
-  { href: '/planeacion', titulo: 'Ingeniería y Gerencia', texto: 'Asigna el trabajo del día y revisa los resultados. Requiere clave.', Icono: ClipboardList, fondo: AZUL },
+  { href: '/estacion', titulo: 'Operarios', texto: 'Trabajo asignado por estación y reporte de avance', Icono: HardHat },
+  { href: '/planeacion', titulo: 'Ingeniería y Gerencia', texto: 'Planeación del día y resultados. Acceso con clave', Icono: ClipboardList },
 ];
 
 function Inicio() {
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <Encabezado titulo="Seguimiento de Producción" />
-      <div className="mx-auto grid max-w-4xl gap-6 p-6 md:grid-cols-2 md:pt-16">
-        {ENTRADAS.map(({ href, titulo, texto, Icono, fondo }) => (
-          <a key={href} href={href} className="rounded-3xl p-8 text-white shadow-lg transition hover:-translate-y-1" style={{ background: fondo }}>
-            <Icono className="h-12 w-12" />
-            <h2 className="mt-6 text-3xl font-black">{titulo}</h2>
-            <p className="mt-2 text-base text-white/90">{texto}</p>
-          </a>
-        ))}
+    <main className="grid min-h-screen place-items-center bg-slate-50 p-6 text-slate-900">
+      <div className="w-full max-w-md">
+        <div className="text-sm font-semibold uppercase tracking-[0.35em] text-blue-800">Frozz</div>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight">Seguimiento de producción</h1>
+        <p className="mt-1 text-slate-500">Seleccione su perfil para continuar.</p>
+        <nav className="mt-8 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {ENTRADAS.map(({ href, titulo, texto, Icono }) => (
+            <a key={href} href={href} className="group flex items-center gap-4 px-5 py-5 transition hover:bg-slate-50">
+              <Icono className="h-6 w-6 shrink-0 text-blue-800" strokeWidth={1.5} />
+              <span className="flex-1">
+                <span className="block text-lg font-semibold">{titulo}</span>
+                <span className="block text-sm text-slate-500">{texto}</span>
+              </span>
+              <ChevronRight className="h-5 w-5 text-slate-400 group-hover:text-blue-800" />
+            </a>
+          ))}
+        </nav>
       </div>
     </main>
   );

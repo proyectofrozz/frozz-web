@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
-  ESTACIONES, Comentarios, Encabezado, caja, campo, boton, botonSuave, color, colorFuerte, crearCliente,
+  ESTACIONES, Bitacora, Encabezado, caja, campo, boton, botonSuave, color, crearCliente,
   fecha, fechaHora, hoyBogota, type Comentario,
 } from '@/lib/frozz';
 
@@ -63,7 +63,6 @@ async function atender(request: Request) {
     const c = body.cambios ?? {};
     const cambios: Record<string, unknown> = {};
     if (typeof c.aplica === 'boolean') cambios.aplica = c.aplica;
-    if (Number.isInteger(c.avance) && c.avance >= 0 && c.avance <= 100) cambios.avance = c.avance;
     if (c.fecha_programada === null || /^\d{4}-\d{2}-\d{2}$/.test(c.fecha_programada ?? '')) {
       cambios.fecha_programada = c.fecha_programada;
     }
@@ -198,7 +197,7 @@ function Planeacion() {
             });
           }}
         >
-          <h1 className="text-xl font-black">FROZZ · Planeación</h1>
+          <h1 className="text-xl font-semibold">FROZZ · Planeación</h1>
           <input name="correo" type="email" required placeholder="Correo" className={campo} />
           <input name="clave" type="password" required placeholder="Clave" className={campo} />
           {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
@@ -252,7 +251,7 @@ function Planeacion() {
         {datos && pestana === 'hoy' && (
           <>
             <section className={caja}>
-              <h2 className="mb-2 font-black">Programado para hoy</h2>
+              <h2 className="mb-2 font-semibold">Programado para hoy</h2>
               {!datos.piezas.some(paraHoy) && (
                 <p className="text-sm text-muted-foreground">Nada todavía. Elige un equipo y marca sus piezas.</p>
               )}
@@ -272,7 +271,7 @@ function Planeacion() {
               <nav className="space-y-3">
                 {datos.ordenes.map((o) => (
                   <div key={o.id} className={caja}>
-                    <div className="font-black">{o.codigo}</div>
+                    <div className="font-semibold">{o.codigo}</div>
                     <div className="mb-2 text-xs text-muted-foreground">{o.cliente}</div>
                     {datos.equipos.filter((e) => e.ot_id === o.id).map((e) => (
                       <button
@@ -293,7 +292,7 @@ function Planeacion() {
                 {equipo && (
                   <>
                     <div className={caja}>
-                      <h2 className="text-xl font-black">{orden(equipo)?.codigo} · {equipo.nombre}</h2>
+                      <h2 className="text-xl font-semibold">{orden(equipo)?.codigo} · {equipo.nombre}</h2>
                       <p className="text-sm text-muted-foreground">
                         {equipo.persona_a_cargo ?? 'Sin responsable'} · Entrega: {equipo.fecha_entrega ?? 'sin fecha'}
                       </p>
@@ -317,7 +316,7 @@ function Planeacion() {
                               await pedir({ accion: 'comentar', id: p.id, texto });
                               await cargar();
                               ok = true;
-                              setAviso('Comentario agregado');
+                              setAviso('Anotación registrada');
                             });
                             return ok;
                           }}
@@ -370,15 +369,14 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
 }) {
   // null = sin tocar, para no pisar lo que reporte un operario mientras tanto.
   const [link, setLink] = useState<string | null>(null);
-  const [avance, setAvance] = useState<string | null>(null);
   const programada = !!pieza.fecha_programada && pieza.fecha_programada <= hoy && pieza.avance < 100;
 
   return (
-    <div className={`overflow-hidden rounded-2xl border border-slate-200 bg-card shadow-sm ${pieza.aplica ? '' : 'opacity-50'}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-white" style={{ background: colorFuerte(pieza.estacion) }}>
-        <h3 className="text-lg font-black">
+    <div className={`overflow-hidden rounded-xl border border-slate-200 border-l-4 bg-white ${pieza.aplica ? '' : 'opacity-50'}`} style={{ borderLeftColor: color(pieza.estacion) }}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <h3 className="text-lg font-semibold">
           {pieza.estacion}{pieza.es_adicional ? ` · ${pieza.titulo}` : ''}
-          <span className="ml-3">{pieza.avance}%</span>
+          <span className="ml-3 text-sm font-medium text-slate-500">Avance reportado: {pieza.avance}%</span>
         </h3>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-1 text-sm font-bold">
@@ -386,7 +384,7 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
             Aplica
           </label>
           {pieza.aplica && pieza.avance < 100 && (
-            <button className={programada ? 'rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white ring-2 ring-white' : botonSuave} disabled={ocupado} onClick={() => guardar({ fecha_programada: programada ? null : hoy })}>
+            <button className={programada ? boton : botonSuave} disabled={ocupado} onClick={() => guardar({ fecha_programada: programada ? null : hoy })}>
               {programada ? 'Programada para hoy' : 'Hacer hoy'}
             </button>
           )}
@@ -395,29 +393,24 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
 
       {pieza.aplica && (
         <details className="p-4">
-          <summary className="cursor-pointer text-base font-bold">Planos, avance y comentarios ({comentarios.length})</summary>
+          <summary className="cursor-pointer text-base font-bold">Planos y bitácora ({comentarios.length})</summary>
           <div className="mt-3 space-y-3">
             <input value={link ?? pieza.link_planos ?? ''} onChange={(e) => setLink(e.target.value)} placeholder="Enlace de los planos (https://...)" className={campo} />
             {pieza.link_planos && (
               <a href={pieza.link_planos} target="_blank" rel="noreferrer" className="text-sm font-bold underline">Abrir planos</a>
             )}
-            <label className="flex items-center gap-2 text-sm font-bold">
-              Avance %
-              <input type="number" min={0} max={100} value={avance ?? String(pieza.avance)} onChange={(e) => setAvance(e.target.value)} className={`${campo} !w-24`} />
-            </label>
             {pieza.reportado_en && <p className="text-sm text-slate-600">Último reporte: {pieza.reportado_por}, {fechaHora(pieza.reportado_en)}</p>}
             <button
               className={boton}
-              disabled={ocupado || (link === null && avance === null)}
+              disabled={ocupado || link === null}
               onClick={() => {
-                guardar({ ...(link !== null ? { link_planos: link } : {}), ...(avance !== null ? { avance: Math.round(Number(avance)) } : {}) });
+                guardar({ link_planos: link });
                 setLink(null);
-                setAvance(null);
               }}
             >
-              Guardar planos y avance
+              Guardar planos
             </button>
-            <Comentarios lista={comentarios} agregar={comentar} />
+            <Bitacora lista={comentarios} agregar={comentar} />
           </div>
         </details>
       )}
@@ -425,21 +418,68 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
   );
 }
 
-function Kpi({ titulo, valor, detalle, fondo }: { titulo: string; valor: string | number; detalle?: string; fondo: string }) {
+function Kpi({ titulo, valor, detalle, acento, activo, onClick }: {
+  titulo: string; valor: string | number; detalle: string; acento: string; activo: boolean; onClick: () => void;
+}) {
   return (
-    <div className="rounded-2xl p-4 text-white shadow" style={{ background: fondo }}>
-      <div className="text-sm font-bold uppercase tracking-wide">{titulo}</div>
-      <div className="text-4xl font-black">{valor}</div>
-      {detalle && <div className="text-sm font-semibold text-white/90">{detalle}</div>}
-    </div>
+    <button onClick={onClick} aria-expanded={activo} className={`rounded-xl border border-l-4 bg-white p-4 text-left transition hover:bg-slate-50 ${activo ? 'border-blue-600 ring-2 ring-blue-200' : 'border-slate-200'}`} style={{ borderLeftColor: acento }}>
+      <div className="text-sm font-medium text-slate-500">{titulo}</div>
+      <div className="text-3xl font-semibold text-slate-900">{valor}</div>
+      <div className="text-sm text-slate-500">{detalle}</div>
+      <div className="mt-2 text-xs font-semibold text-blue-700">{activo ? 'Ocultar detalle' : 'Ver detalle'}</div>
+    </button>
   );
 }
 
 const COLOR_PRIORIDAD = (p: string) =>
-  /urgente/i.test(p) ? '#dc2626' : /alta/i.test(p) ? '#d97706' : /media/i.test(p) ? '#2563eb' : '#64748b';
+  /urgente/i.test(p) ? '#f87171' : /alta/i.test(p) ? '#fbbf24' : /media/i.test(p) ? '#60a5fa' : /baja/i.test(p) ? '#34d399' : '#cbd5e1';
+
+// Gráfico circular con el porcentaje dentro de cada porción.
+function Pastel({ datos }: { datos: { nombre: string; cantidad: number }[] }) {
+  const total = datos.reduce((a, d) => a + d.cantidad, 0);
+  if (!total) return <p className="text-sm text-slate-500">Sin equipos activos.</p>;
+  let inicio = 0;
+  const punto = (f: number, r: number) =>
+    [100 + r * Math.sin(2 * Math.PI * f), 100 - r * Math.cos(2 * Math.PI * f)];
+  return (
+    <>
+      <svg viewBox="0 0 200 200" className="mx-auto h-48 w-48" role="img" aria-label="Distribución de prioridades">
+        {datos.map((d) => {
+          const parte = d.cantidad / total;
+          const desde = inicio;
+          inicio += parte;
+          const [x1, y1] = punto(desde, 95);
+          const [x2, y2] = punto(inicio, 95);
+          const [tx, ty] = punto(desde + parte / 2, parte === 1 ? 0 : 62);
+          return (
+            <g key={d.nombre}>
+              <title>{`${d.nombre}: ${d.cantidad} (${Math.round(parte * 100)}%)`}</title>
+              {parte === 1
+                ? <circle cx="100" cy="100" r="95" fill={COLOR_PRIORIDAD(d.nombre)} />
+                : <path d={`M100 100 L${x1} ${y1} A95 95 0 ${parte > 0.5 ? 1 : 0} 1 ${x2} ${y2} Z`} fill={COLOR_PRIORIDAD(d.nombre)} stroke="#fff" strokeWidth="2" />}
+              {parte >= 0.06 && (
+                <text x={tx} y={ty + 5} textAnchor="middle" fontSize="14" fontWeight="700" fill="#0f172a">{Math.round(parte * 100)}%</text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <ul className="mt-3 space-y-1">
+        {datos.map((d) => (
+          <li key={d.nombre} className="flex items-center gap-2 text-sm">
+            <span className="h-3 w-3 rounded-full" style={{ background: COLOR_PRIORIDAD(d.nombre) }} />
+            <span className="flex-1 font-medium">{d.nombre}</span>
+            <span className="text-slate-600">{d.cantidad} · {Math.round((d.cantidad / total) * 100)}%</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (id: string) => void }) {
   const [buscar, setBuscar] = useState('');
+  const [detalle, setDetalle] = useState<string | null>(null);
   const orden = (e: Equipo) => datos.ordenes.find((o) => o.id === e.ot_id);
   const piezasDe = (e: Equipo) =>
     datos.piezas.filter((p) => p.equipo_id === e.id && p.aplica)
@@ -455,7 +495,7 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
     !terminado(e) && !atrasado(e) && !!e.fecha_entrega && e.fecha_entrega <= limite && e.avance_general < 50;
   const finalizadosHoy = datos.equipos.filter(
     (e) => terminado(e) && piezasDe(e).some((p) => p.terminada_en && diaDe(p.terminada_en) === hoy),
-  ).length;
+  );
 
   // Cumplimiento: de lo programado, cuánto se terminó hoy.
   const delDia = datos.piezas.filter(
@@ -485,12 +525,28 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
   const prioridades = [...new Set(activos.map((e) => e.prioridad ?? 'Sin prioridad'))].map((p) => ({
     nombre: p, cantidad: activos.filter((e) => (e.prioridad ?? 'Sin prioridad') === p).length,
   }));
-  let acumulado = 0;
-  const sectores = prioridades.map((p) => {
-    const desde = acumulado;
-    acumulado += (p.cantidad / (activos.length || 1)) * 100;
-    return `${COLOR_PRIORIDAD(p.nombre)} ${desde}% ${acumulado}%`;
-  });
+  // Filas que se muestran al pulsar un indicador.
+  const fila = (e: Equipo, estado: string) => ({ id: e.id, clave: e.id, equipo: e, nombre: e.nombre, estado });
+  const tarea = (p: Pieza) => {
+    const e = datos.equipos.find((x) => x.id === p.equipo_id)!;
+    const estado = p.avance === 100 ? 'Terminada' : p.avance > 0 ? `En proceso, ${p.avance}%` : 'Pendiente';
+    return { id: e.id, clave: p.id, equipo: e, nombre: `${e.nombre} · ${p.titulo ?? p.estacion}`, estado };
+  };
+  const indicadores = [
+    { id: 'activos', titulo: 'Equipos activos', valor: activos.length, detalle: `Órdenes activas: ${ordenesActivas}`, acento: '#3b82f6',
+      filas: activos.map((e) => fila(e, `Avance ${e.avance_general}%`)) },
+    { id: 'dia', titulo: 'Cumplimiento del día', valor: delDia.length ? `${Math.round((hechas / delDia.length) * 100)}%` : '—', detalle: delDia.length ? `Terminadas ${hechas} de ${delDia.length} programadas` : 'Nada programado', acento: '#14b8a6',
+      filas: delDia.map(tarea) },
+    { id: 'hoy', titulo: 'Finalizados hoy', valor: finalizadosHoy.length, detalle: 'Equipos completos', acento: '#22c55e',
+      filas: finalizadosHoy.map((e) => fila(e, 'Terminado')) },
+    { id: 'retrasados', titulo: 'Retrasados', valor: datos.equipos.filter(atrasado).length, detalle: 'Pasaron su fecha de entrega', acento: '#f87171',
+      filas: datos.equipos.filter(atrasado).map((e) => fila(e, `Entrega ${fecha(e.fecha_entrega)}, avance ${e.avance_general}%`)) },
+    { id: 'riesgo', titulo: 'Entregas en riesgo', valor: datos.equipos.filter(enRiesgo).length, detalle: '15 días o menos y bajo 50%', acento: '#fbbf24',
+      filas: datos.equipos.filter(enRiesgo).map((e) => fila(e, `Entrega ${fecha(e.fecha_entrega)}, avance ${e.avance_general}%`)) },
+    { id: 'carga', titulo: 'Estación con mayor carga', valor: carga(mayor) ? mayor.estacion : '—', detalle: `Tareas abiertas: ${carga(mayor)}`, acento: '#a78bfa',
+      filas: datos.piezas.filter((p) => p.aplica && p.estacion === mayor.estacion && p.avance < 100).map(tarea) },
+  ];
+  const abierto = indicadores.find((i) => i.id === detalle);
 
   const visibles = datos.equipos
     .filter((e) => `${orden(e)?.codigo} ${orden(e)?.cliente} ${e.nombre}`.toLowerCase().includes(buscar.toLowerCase()))
@@ -499,46 +555,63 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Kpi titulo="Equipos activos" valor={activos.length} detalle={`Órdenes activas: ${ordenesActivas}`} fondo="#1d4ed8" />
-        <Kpi titulo="Cumplimiento del día" valor={delDia.length ? `${Math.round((hechas / delDia.length) * 100)}%` : '—'} detalle={delDia.length ? `Terminadas ${hechas} de ${delDia.length} programadas` : 'Nada programado'} fondo="#0f766e" />
-        <Kpi titulo="Finalizados hoy" valor={finalizadosHoy} detalle="Equipos completos" fondo="#15803d" />
-        <Kpi titulo="Retrasados" valor={datos.equipos.filter(atrasado).length} detalle="Pasaron su fecha de entrega" fondo="#b91c1c" />
-        <Kpi titulo="Entregas en riesgo" valor={datos.equipos.filter(enRiesgo).length} detalle="15 días o menos y bajo 50%" fondo="#b45309" />
-        <Kpi titulo="Estación con mayor carga" valor={carga(mayor)} detalle={carga(mayor) ? mayor.estacion : 'Sin carga'} fondo="#6d28d9" />
+        {indicadores.map(({ id, filas, ...k }) => (
+          <Kpi key={id} {...k} activo={detalle === id} onClick={() => setDetalle(detalle === id ? null : id)} />
+        ))}
       </div>
+
+      {abierto && (
+        <section className={caja}>
+          <h2 className="mb-2 text-lg font-semibold">{abierto.titulo}</h2>
+          {!abierto.filas.length && <p className="text-sm text-slate-500">No hay equipos en este indicador.</p>}
+          <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+            {abierto.filas.map((f) => (
+              <li key={f.clave}>
+                <button onClick={() => abrir(f.id)} className="grid w-full gap-1 py-2 text-left text-sm hover:bg-slate-50 sm:grid-cols-[7rem_1fr_1fr]">
+                  <span className="font-semibold text-slate-500">{orden(f.equipo)?.codigo}</span>
+                  <span className="font-semibold">{f.nombre}</span>
+                  <span className="text-slate-600">{f.estado}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className={`${caja} lg:col-span-2`}>
-          <h2 className="text-lg font-black">Carga por estación</h2>
-          <p className="mb-3 text-sm text-slate-600">En proceso (color intenso) y pendientes (color claro).</p>
+          <h2 className="text-lg font-semibold">Carga por estación</h2>
+          <p className="mb-3 text-sm text-slate-500">Tareas sin terminar en cada estación.</p>
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-500">
+            <span className="w-28 shrink-0">Estación</span>
+            <span className="flex flex-1 gap-4">
+              <span className="flex items-center gap-1"><i className="h-3 w-3 rounded-sm bg-blue-600" />En proceso</span>
+              <span className="flex items-center gap-1"><i className="h-3 w-3 rounded-sm bg-slate-300" />Pendientes</span>
+            </span>
+            <span className="w-20 text-right">En proceso</span>
+            <span className="w-20 text-right">Pendientes</span>
+          </div>
           {porEstacion.map((e) => (
-            <div key={e.estacion} className="mb-2 flex items-center gap-2 text-sm">
-              <span className="w-28 shrink-0 font-bold">{e.estacion}</span>
-              <div className="flex h-6 flex-1 overflow-hidden rounded bg-slate-100">
-                <div style={{ width: `${(e.enProceso / maxCarga) * 100}%`, background: color(e.estacion) }} />
-                <div style={{ width: `${(e.pendientes / maxCarga) * 100}%`, background: color(e.estacion), opacity: 0.4 }} />
+            <div key={e.estacion} className="flex items-center gap-2 border-t border-slate-100 py-2 text-sm">
+              <span className="w-28 shrink-0 font-semibold">{e.estacion}</span>
+              <div className="flex h-4 flex-1 gap-0.5">
+                <div className="rounded-sm bg-blue-600" style={{ width: `${(e.enProceso / maxCarga) * 100}%` }} />
+                <div className="rounded-sm bg-slate-300" style={{ width: `${(e.pendientes / maxCarga) * 100}%` }} />
               </div>
-              <span className="w-20 shrink-0 text-right font-semibold">{e.enProceso} + {e.pendientes}</span>
+              <span className="w-20 text-right font-semibold text-blue-700">{e.enProceso}</span>
+              <span className="w-20 text-right text-slate-600">{e.pendientes}</span>
             </div>
           ))}
         </section>
 
         <section className={caja}>
-          <h2 className="mb-3 text-lg font-black">Prioridades</h2>
-          <div className="mx-auto h-40 w-40 rounded-full" style={{ background: sectores.length ? `conic-gradient(${sectores.join(', ')})` : '#e2e8f0' }} />
-          <ul className="mt-3 space-y-1">
-            {prioridades.map((p) => (
-              <li key={p.nombre} className="flex items-center gap-2 text-sm font-bold">
-                <span className="h-3 w-3 rounded-full" style={{ background: COLOR_PRIORIDAD(p.nombre) }} />
-                {p.nombre}: {p.cantidad}
-              </li>
-            ))}
-          </ul>
+          <h2 className="mb-3 text-lg font-semibold">Prioridades</h2>
+          <Pastel datos={prioridades} />
         </section>
       </div>
 
       <section className={caja}>
-        <h2 className="text-lg font-black">Tiempo promedio por estación</h2>
+        <h2 className="text-lg font-semibold">Tiempo promedio por estación</h2>
         <p className="mb-3 text-sm text-slate-600">Horas corridas (incluye noches) entre el primer avance y el término de cada tarea.</p>
         <div className="flex gap-2 overflow-x-auto">
           {porEstacion.map((e) => (
@@ -559,24 +632,24 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
           const piezas = piezasDe(e);
           const notas = datos.comentarios.filter((c) => piezas.some((p) => p.id === c.pieza_id));
           return (
-            <article key={e.id} className={`flex flex-col overflow-hidden rounded-2xl bg-card shadow ${atrasado(e) ? 'border-2 border-red-600' : 'border border-slate-200'}`}>
-              <div className="px-4 py-3 text-white" style={{ background: atrasado(e) ? '#991b1b' : '#1e3a8a' }}>
+            <article key={e.id} className={`flex flex-col overflow-hidden rounded-xl border bg-white ${atrasado(e) ? 'border-red-300' : 'border-slate-200'}`}>
+              <div className={`border-b px-4 py-3 ${atrasado(e) ? 'border-red-100 bg-red-50' : 'border-slate-100'}`}>
                 <div className="flex justify-between gap-2 text-sm font-bold">
                   <span>{orden(e)?.codigo}</span>
-                  <span>{atrasado(e) ? 'RETRASADO' : enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
+                  <span className={atrasado(e) ? 'text-red-600' : 'text-amber-700'}>{atrasado(e) ? 'RETRASADO' : enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
                 </div>
-                <h3 className="text-2xl font-black">{e.nombre}</h3>
+                <h3 className="text-2xl font-semibold">{e.nombre}</h3>
               </div>
               <div className="flex flex-1 flex-col gap-2 p-4">
                 {e.prioridad && (
-                  <span className="self-start rounded-full px-3 py-1 text-xs font-bold text-white" style={{ background: COLOR_PRIORIDAD(e.prioridad) }}>{e.prioridad}</span>
+                  <span className="self-start rounded-full px-3 py-1 text-xs font-semibold text-slate-900" style={{ background: COLOR_PRIORIDAD(e.prioridad) }}>{e.prioridad}</span>
                 )}
                 <p>Cliente: <b>{orden(e)?.cliente}</b></p>
                 <p>Responsable: <b>{e.persona_a_cargo ?? 'Sin asignar'}</b></p>
                 <p className="text-sm text-slate-600">
                   Inicio: {fecha(e.fecha_inicio)} · <span className={atrasado(e) ? 'font-bold text-red-700' : ''}>Entrega: {fecha(e.fecha_entrega)}</span>
                 </p>
-                <div className="flex justify-between font-black"><span>Avance</span><span>{e.avance_general}%</span></div>
+                <div className="flex justify-between font-semibold"><span>Avance</span><span>{e.avance_general}%</span></div>
                 <div className="h-3 overflow-hidden rounded-full bg-slate-200">
                   <div className="h-full bg-primary" style={{ width: `${e.avance_general}%` }} />
                 </div>
@@ -589,7 +662,7 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
                 </div>
                 {notas.length > 0 && (
                   <details>
-                    <summary className="cursor-pointer font-bold">Comentarios ({notas.length})</summary>
+                    <summary className="cursor-pointer font-bold">Bitácora ({notas.length})</summary>
                     {notas.map((c) => (
                       <div key={c.id} className="mt-2 rounded-lg bg-slate-100 p-2">
                         <div className="text-xs font-bold text-slate-600">

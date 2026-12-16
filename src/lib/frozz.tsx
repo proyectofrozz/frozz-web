@@ -13,7 +13,6 @@ const VARIABLE: Record<string, string> = {
 export const color = (estacion: string) => `var(--stage-${VARIABLE[estacion]})`;
 // Versión oscura, para que el texto blanco se lea bien.
 export const colorFuerte = (estacion: string) => `color-mix(in oklab, ${color(estacion)} 72%, black)`;
-export const AZUL = 'linear-gradient(135deg, #0b2a5b, #1d4ed8)';
 
 export type Comentario = {
   id: number; pieza_id: string; autor: string; rol: string; texto: string; creado_en: string;
@@ -35,49 +34,58 @@ export function crearCliente() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export const caja = 'rounded-2xl border border-slate-200 bg-card p-4 shadow-sm';
+export const caja = 'rounded-xl border border-slate-200 bg-white p-4';
 export const campo = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base';
 export const boton = 'rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50';
 export const botonSuave = 'rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 disabled:opacity-50';
 
 export function Encabezado({ titulo, children }: { titulo: string; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-white" style={{ background: AZUL }}>
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4">
       <div>
-        <div className="text-xs font-bold uppercase tracking-widest text-blue-200">FROZZ · Ejecución de manufactura</div>
-        <h1 className="text-2xl font-black">{titulo}</h1>
+        <div className="text-xs font-semibold uppercase tracking-[0.25em] text-blue-800">Frozz</div>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">{titulo}</h1>
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
     </header>
   );
 }
 
-export function Comentarios({ lista, agregar }: { lista: Comentario[]; agregar: (texto: string) => Promise<boolean> }) {
+export function Bitacora({ lista, agregar }: { lista: Comentario[]; agregar: (texto: string) => Promise<boolean> }) {
   const [texto, setTexto] = useState('');
   const [ocupado, setOcupado] = useState(false);
   return (
-    <div className="space-y-2">
-      <h4 className="text-sm font-black uppercase tracking-wide text-slate-700">Comentarios ({lista.length})</h4>
-      {lista.map((c) => (
-        <div key={c.id} className={`rounded-lg border-l-4 p-3 ${c.rol === 'Ingeniería' ? 'border-blue-700 bg-blue-50' : 'border-amber-500 bg-amber-50'}`}>
-          <div className="text-xs font-bold text-slate-600">
-            {c.rol === 'Ingeniería' ? `Ingeniería · ${c.autor}` : `Operario · ${c.autor}`} · {fechaHora(c.creado_en)}
-          </div>
-          <p className="whitespace-pre-wrap text-base font-medium text-slate-900">{c.texto}</p>
-        </div>
-      ))}
-      <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder="Escribe un comentario" className={campo} />
-      <button
-        className={botonSuave}
-        disabled={ocupado || !texto.trim()}
-        onClick={async () => {
-          setOcupado(true);
-          if (await agregar(texto.trim())) setTexto('');
-          setOcupado(false);
-        }}
-      >
-        Agregar comentario
-      </button>
-    </div>
+    <section className="rounded-lg border border-slate-200">
+      <h4 className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+        Bitácora de la estación
+      </h4>
+      {!lista.length && <p className="px-3 py-3 text-sm text-slate-500">Sin anotaciones.</p>}
+      <ul className="divide-y divide-slate-100">
+        {lista.map((c) => (
+          <li key={c.id} className="grid gap-1 px-3 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+            <div className="text-xs text-slate-500">
+              <div className="font-semibold text-slate-700">{c.autor}</div>
+              <div>{c.rol}</div>
+              <div>{fechaHora(c.creado_en)}</div>
+            </div>
+            <p className="whitespace-pre-wrap text-base text-slate-900">{c.texto}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col gap-2 border-t border-slate-200 p-3 sm:flex-row sm:items-end">
+        <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder="Nueva anotación" className={campo} />
+        <button
+          className={boton}
+          disabled={ocupado || !texto.trim()}
+          onClick={async () => {
+            setOcupado(true);
+            if (await agregar(texto.trim())) setTexto('');
+            setOcupado(false);
+          }}
+        >
+          Registrar
+        </button>
+      </div>
+    </section>
   );
 }
