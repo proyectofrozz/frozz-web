@@ -3,40 +3,24 @@
 // El navegador nunca recibe las llaves: todo pasa por el servidor.
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { createClient } from '@supabase/supabase-js';
-
-const ESTACIONES = [
-  'Diseño', 'Corte', 'Doblez', 'Soldadura', 'Pintura', 'Ensamblaje', 'Refrigeración', 'Eléctrica',
-];
+import {
+  ESTACIONES, Comentarios, Encabezado, caja, campo, boton, botonSuave, color, colorFuerte, crearCliente,
+  fecha, fechaHora, hoyBogota, type Comentario,
+} from '@/lib/frozz';
 
 type Orden = { id: string; codigo: string; cliente: string };
 type Equipo = {
   id: string; ot_id: string; nombre: string; persona_a_cargo: string | null;
-  prioridad: string | null; fecha_inicio: string | null;
-  fecha_entrega: string | null; avance_general: number;
+  prioridad: string | null; fecha_inicio: string | null; fecha_entrega: string | null; avance_general: number;
 };
 type Pieza = {
   id: string; equipo_id: string; estacion: string; titulo: string | null; es_adicional: boolean;
   aplica: boolean; avance: number; fecha_programada: string | null; link_planos: string | null;
-  indicaciones: string | null; observaciones: string | null;
+  iniciada_en: string | null; terminada_en: string | null; reportado_por: string | null; reportado_en: string | null;
 };
-type Datos = { ordenes: Orden[]; equipos: Equipo[]; piezas: Pieza[] };
-
-const hoyBogota = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
-
-// Las fechas sin hora se muestran tal cual, sin correrse un día.
-const fecha = (f: string | null) =>
-  f ? new Date(`${f}T00:00:00Z`).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'Sin fecha';
+type Datos = { ordenes: Orden[]; equipos: Equipo[]; piezas: Pieza[]; comentarios: Comentario[] };
 
 // ---------- Servidor ----------
-function crearCliente() {
-  const url = process.env.FROZZ_SUPABASE_URL;
-  const key = process.env.FROZZ_SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new Error('Faltan las variables de Supabase en Vercel');
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
 async function leerTodo(db: ReturnType<typeof crearCliente>, tabla: string, orden: string) {
   const filas: any[] = [];
   for (let desde = 0; ; desde += 1000) {
@@ -66,12 +50,13 @@ async function atender(request: Request) {
   if (!usuario?.data.user) return Response.json({ error: 'Vuelve a iniciar sesión' }, { status: 401 });
 
   if (body.accion === 'datos') {
-    const [ordenes, equipos, piezas] = await Promise.all([
+    const [ordenes, equipos, piezas, comentarios] = await Promise.all([
       leerTodo(db, 'ordenes_trabajo', 'codigo'),
       leerTodo(db, 'equipos_avance', 'nombre'),
       leerTodo(db, 'piezas', 'creada_en'),
+      leerTodo(db, 'comentarios', 'creado_en'),
     ]);
-    return Response.json({ ordenes, equipos, piezas });
+    return Response.json({ ordenes, equipos, piezas, comentarios });
   }
 
   if (body.accion === 'guardar') {
@@ -82,7 +67,6 @@ async function atender(request: Request) {
     if (c.fecha_programada === null || /^\d{4}-\d{2}-\d{2}$/.test(c.fecha_programada ?? '')) {
       cambios.fecha_programada = c.fecha_programada;
     }
-    if (typeof c.indicaciones === 'string') cambios.indicaciones = c.indicaciones.trim() || null;
     if (typeof c.link_planos === 'string') {
       const link = c.link_planos.trim();
       if (link && !/^https?:\/\//i.test(link)) {
@@ -91,6 +75,15 @@ async function atender(request: Request) {
       cambios.link_planos = link || null;
     }
     const { error } = await db.from('piezas').update(cambios).eq('id', body.id);
+    if (error) throw new Error(error.message);
+    return Response.json({ ok: true });
+  }
+
+  if (body.accion === 'comentar') {
+    const texto = String(body.texto ?? '').trim().slice(0, 1000);
+    if (!texto) return Response.json({ error: 'Escribe el comentario' }, { status: 400 });
+    const autor = usuario!.data.user!.email?.split('@')[0] ?? 'Ingeniería';
+    const { error } = await db.from('comentarios').insert({ pieza_id: body.id, autor, rol: 'Ingeniería', texto });
     if (error) throw new Error(error.message);
     return Response.json({ ok: true });
   }
@@ -127,11 +120,6 @@ export const Route = createFileRoute('/planeacion')({
 });
 
 // ---------- Pantalla ----------
-const caja = 'rounded-2xl border border-border bg-card p-4';
-const campo = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm';
-const boton = 'rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50';
-const botonSuave = 'rounded-lg border border-border px-4 py-2 text-sm font-bold';
-
 function Planeacion() {
   const [token, setToken] = useState<string | null>(null);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -187,6 +175,13 @@ function Planeacion() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!token) return;
+    const id = setInterval(() => cargar(token).catch(() => {}), 30000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
   if (!token) {
     return (
       <main className="grid min-h-screen place-items-center bg-background p-4 text-foreground">
@@ -220,11 +215,8 @@ function Planeacion() {
   const paraHoy = (p: Pieza) => p.aplica && p.avance < 100 && !!p.fecha_programada && p.fecha_programada <= hoy;
 
   return (
-    <main className="min-h-screen bg-background p-4 text-foreground">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-black">Ingeniería y Gerencia</h1>
-          <div className="flex gap-2">
+    <main className="min-h-screen bg-background text-foreground">
+      <Encabezado titulo="Ingeniería y Gerencia">
             <button
               className={botonSuave}
               disabled={ocupado}
@@ -239,10 +231,10 @@ function Planeacion() {
             >
               Actualizar desde Notion
             </button>
-            <a href="/" className={botonSuave}>Volver a producción</a>
+            <a href="/" className={botonSuave}>Inicio</a>
             <button className={botonSuave} onClick={salir}>Salir</button>
-          </div>
-        </header>
+      </Encabezado>
+      <div className="mx-auto max-w-6xl space-y-4 p-4">
 
         {error && <p className="font-semibold text-red-600">{error}</p>}
         {aviso && <p className="font-semibold text-green-600">{aviso}</p>}
@@ -318,6 +310,17 @@ function Planeacion() {
                         <TarjetaPieza
                           key={p.id}
                           pieza={p}
+                          comentarios={datos.comentarios.filter((c) => c.pieza_id === p.id)}
+                          comentar={async (texto) => {
+                            let ok = false;
+                            await hacer(async () => {
+                              await pedir({ accion: 'comentar', id: p.id, texto });
+                              await cargar();
+                              ok = true;
+                              setAviso('Comentario agregado');
+                            });
+                            return ok;
+                          }}
                           hoy={hoy}
                           ocupado={ocupado}
                           guardar={(cambios) =>
@@ -361,55 +364,60 @@ function Planeacion() {
   );
 }
 
-function TarjetaPieza({ pieza, hoy, ocupado, guardar }: {
+function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
   pieza: Pieza; hoy: string; ocupado: boolean; guardar: (cambios: object) => void;
+  comentarios: Comentario[]; comentar: (texto: string) => Promise<boolean>;
 }) {
-  const [indicaciones, setIndicaciones] = useState(pieza.indicaciones ?? '');
-  const [link, setLink] = useState(pieza.link_planos ?? '');
-  const [avance, setAvance] = useState(String(pieza.avance));
+  // null = sin tocar, para no pisar lo que reporte un operario mientras tanto.
+  const [link, setLink] = useState<string | null>(null);
+  const [avance, setAvance] = useState<string | null>(null);
   const programada = !!pieza.fecha_programada && pieza.fecha_programada <= hoy && pieza.avance < 100;
 
   return (
-    <div className={`${caja} ${pieza.aplica ? '' : 'opacity-50'}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-black">
+    <div className={`overflow-hidden rounded-2xl border border-slate-200 bg-card shadow-sm ${pieza.aplica ? '' : 'opacity-50'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-white" style={{ background: colorFuerte(pieza.estacion) }}>
+        <h3 className="text-lg font-black">
           {pieza.estacion}{pieza.es_adicional ? ` · ${pieza.titulo}` : ''}
-          <span className="ml-2 text-sm font-semibold text-muted-foreground">{pieza.avance}%</span>
+          <span className="ml-3">{pieza.avance}%</span>
         </h3>
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1 text-sm">
+          <label className="flex items-center gap-1 text-sm font-bold">
             <input type="checkbox" checked={pieza.aplica} disabled={ocupado} onChange={(e) => guardar({ aplica: e.target.checked })} />
             Aplica
           </label>
           {pieza.aplica && pieza.avance < 100 && (
-            <button className={programada ? boton : botonSuave} disabled={ocupado} onClick={() => guardar({ fecha_programada: programada ? null : hoy })}>
-              {programada ? '✓ Se hace hoy' : 'Hacer hoy'}
+            <button className={programada ? 'rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white ring-2 ring-white' : botonSuave} disabled={ocupado} onClick={() => guardar({ fecha_programada: programada ? null : hoy })}>
+              {programada ? 'Programada para hoy' : 'Hacer hoy'}
             </button>
           )}
         </div>
       </div>
 
       {pieza.aplica && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm font-semibold">Planos, indicaciones y avance</summary>
-          <div className="mt-2 space-y-2">
-            <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Enlace de los planos (https://...)" className={campo} />
+        <details className="p-4">
+          <summary className="cursor-pointer text-base font-bold">Planos, avance y comentarios ({comentarios.length})</summary>
+          <div className="mt-3 space-y-3">
+            <input value={link ?? pieza.link_planos ?? ''} onChange={(e) => setLink(e.target.value)} placeholder="Enlace de los planos (https://...)" className={campo} />
             {pieza.link_planos && (
               <a href={pieza.link_planos} target="_blank" rel="noreferrer" className="text-sm font-bold underline">Abrir planos</a>
             )}
-            <textarea value={indicaciones} onChange={(e) => setIndicaciones(e.target.value)} placeholder="Indicaciones para la estación" rows={3} className={campo} />
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-sm font-bold">
               Avance %
-              <input type="number" min={0} max={100} value={avance} onChange={(e) => setAvance(e.target.value)} className={`${campo} !w-24`} />
+              <input type="number" min={0} max={100} value={avance ?? String(pieza.avance)} onChange={(e) => setAvance(e.target.value)} className={`${campo} !w-24`} />
             </label>
-            {pieza.observaciones && <p className="text-sm">Observaciones del operario: {pieza.observaciones}</p>}
+            {pieza.reportado_en && <p className="text-sm text-slate-600">Último reporte: {pieza.reportado_por}, {fechaHora(pieza.reportado_en)}</p>}
             <button
               className={boton}
-              disabled={ocupado}
-              onClick={() => guardar({ link_planos: link, indicaciones, avance: Math.round(Number(avance)) })}
+              disabled={ocupado || (link === null && avance === null)}
+              onClick={() => {
+                guardar({ ...(link !== null ? { link_planos: link } : {}), ...(avance !== null ? { avance: Math.round(Number(avance)) } : {}) });
+                setLink(null);
+                setAvance(null);
+              }}
             >
-              Guardar
+              Guardar planos y avance
             </button>
+            <Comentarios lista={comentarios} agregar={comentar} />
           </div>
         </details>
       )}
@@ -417,65 +425,183 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar }: {
   );
 }
 
+function Kpi({ titulo, valor, detalle, fondo }: { titulo: string; valor: string | number; detalle?: string; fondo: string }) {
+  return (
+    <div className="rounded-2xl p-4 text-white shadow" style={{ background: fondo }}>
+      <div className="text-sm font-bold uppercase tracking-wide">{titulo}</div>
+      <div className="text-4xl font-black">{valor}</div>
+      {detalle && <div className="text-sm font-semibold text-white/90">{detalle}</div>}
+    </div>
+  );
+}
+
+const COLOR_PRIORIDAD = (p: string) =>
+  /urgente/i.test(p) ? '#dc2626' : /alta/i.test(p) ? '#d97706' : /media/i.test(p) ? '#2563eb' : '#64748b';
+
 function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (id: string) => void }) {
   const [buscar, setBuscar] = useState('');
-  const atrasado = (e: Equipo) => e.avance_general < 100 && !!e.fecha_entrega && e.fecha_entrega < hoy;
   const orden = (e: Equipo) => datos.ordenes.find((o) => o.id === e.ot_id);
+  const piezasDe = (e: Equipo) =>
+    datos.piezas.filter((p) => p.equipo_id === e.id && p.aplica)
+      .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion));
+  const terminado = (e: Equipo) => { const p = piezasDe(e); return p.length > 0 && p.every((x) => x.avance === 100); };
+  const diaDe = (t: string) => hoyBogota(new Date(t));
+
+  const activos = datos.equipos.filter((e) => !terminado(e));
+  const ordenesActivas = new Set(activos.map((e) => e.ot_id)).size;
+  const atrasado = (e: Equipo) => !terminado(e) && !!e.fecha_entrega && e.fecha_entrega < hoy;
+  const limite = hoyBogota(new Date(Date.now() + 15 * 86400000));
+  const enRiesgo = (e: Equipo) =>
+    !terminado(e) && !atrasado(e) && !!e.fecha_entrega && e.fecha_entrega <= limite && e.avance_general < 50;
+  const finalizadosHoy = datos.equipos.filter(
+    (e) => terminado(e) && piezasDe(e).some((p) => p.terminada_en && diaDe(p.terminada_en) === hoy),
+  ).length;
+
+  // Cumplimiento: de lo programado, cuánto se terminó hoy.
+  const delDia = datos.piezas.filter(
+    (p) => p.aplica && p.fecha_programada && p.fecha_programada <= hoy &&
+      (p.avance < 100 || (p.terminada_en && diaDe(p.terminada_en) === hoy)),
+  );
+  const hechas = delDia.filter((p) => p.avance === 100).length;
+
+  const porEstacion = ESTACIONES.map((estacion) => {
+    const todas = datos.piezas.filter((p) => p.aplica && p.estacion === estacion);
+    const horas = todas
+      .filter((p) => p.iniciada_en && p.terminada_en)
+      .map((p) => (Date.parse(p.terminada_en!) - Date.parse(p.iniciada_en!)) / 3600000)
+      .filter((h) => h >= 1 / 60);
+    return {
+      estacion,
+      pendientes: todas.filter((p) => p.avance === 0).length,
+      enProceso: todas.filter((p) => p.avance > 0 && p.avance < 100).length,
+      promedio: horas.length ? horas.reduce((a, b) => a + b, 0) / horas.length : null,
+    };
+  });
+  const carga = (x: { pendientes: number; enProceso: number }) => x.pendientes + x.enProceso;
+  const mayor = porEstacion.reduce((a, b) => (carga(b) > carga(a) ? b : a));
+  const maxCarga = Math.max(1, carga(mayor));
+  const maxHoras = Math.max(0.1, ...porEstacion.map((e) => e.promedio ?? 0));
+
+  const prioridades = [...new Set(activos.map((e) => e.prioridad ?? 'Sin prioridad'))].map((p) => ({
+    nombre: p, cantidad: activos.filter((e) => (e.prioridad ?? 'Sin prioridad') === p).length,
+  }));
+  let acumulado = 0;
+  const sectores = prioridades.map((p) => {
+    const desde = acumulado;
+    acumulado += (p.cantidad / (activos.length || 1)) * 100;
+    return `${COLOR_PRIORIDAD(p.nombre)} ${desde}% ${acumulado}%`;
+  });
+
   const visibles = datos.equipos
     .filter((e) => `${orden(e)?.codigo} ${orden(e)?.cliente} ${e.nombre}`.toLowerCase().includes(buscar.toLowerCase()))
     .sort((a, b) => Number(atrasado(b)) - Number(atrasado(a)) || (a.fecha_entrega ?? '9').localeCompare(b.fecha_entrega ?? '9'));
-  const cifras = [
-    ['Equipos en proceso', datos.equipos.filter((e) => e.avance_general < 100).length],
-    ['Retrasados', datos.equipos.filter(atrasado).length],
-    ['Terminados', datos.equipos.filter((e) => e.avance_general === 100).length],
-  ];
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
-        {cifras.map(([nombre, valor]) => (
-          <div key={nombre} className={caja}>
-            <div className="text-xs font-bold uppercase text-muted-foreground">{nombre}</div>
-            <div className="text-3xl font-black">{valor}</div>
-          </div>
-        ))}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Kpi titulo="Equipos activos" valor={activos.length} detalle={`Órdenes activas: ${ordenesActivas}`} fondo="#1d4ed8" />
+        <Kpi titulo="Cumplimiento del día" valor={delDia.length ? `${Math.round((hechas / delDia.length) * 100)}%` : '—'} detalle={delDia.length ? `Terminadas ${hechas} de ${delDia.length} programadas` : 'Nada programado'} fondo="#0f766e" />
+        <Kpi titulo="Finalizados hoy" valor={finalizadosHoy} detalle="Equipos completos" fondo="#15803d" />
+        <Kpi titulo="Retrasados" valor={datos.equipos.filter(atrasado).length} detalle="Pasaron su fecha de entrega" fondo="#b91c1c" />
+        <Kpi titulo="Entregas en riesgo" valor={datos.equipos.filter(enRiesgo).length} detalle="15 días o menos y bajo 50%" fondo="#b45309" />
+        <Kpi titulo="Estación con mayor carga" valor={carga(mayor)} detalle={carga(mayor) ? mayor.estacion : 'Sin carga'} fondo="#6d28d9" />
       </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <section className={`${caja} lg:col-span-2`}>
+          <h2 className="text-lg font-black">Carga por estación</h2>
+          <p className="mb-3 text-sm text-slate-600">En proceso (color intenso) y pendientes (color claro).</p>
+          {porEstacion.map((e) => (
+            <div key={e.estacion} className="mb-2 flex items-center gap-2 text-sm">
+              <span className="w-28 shrink-0 font-bold">{e.estacion}</span>
+              <div className="flex h-6 flex-1 overflow-hidden rounded bg-slate-100">
+                <div style={{ width: `${(e.enProceso / maxCarga) * 100}%`, background: color(e.estacion) }} />
+                <div style={{ width: `${(e.pendientes / maxCarga) * 100}%`, background: color(e.estacion), opacity: 0.4 }} />
+              </div>
+              <span className="w-20 shrink-0 text-right font-semibold">{e.enProceso} + {e.pendientes}</span>
+            </div>
+          ))}
+        </section>
+
+        <section className={caja}>
+          <h2 className="mb-3 text-lg font-black">Prioridades</h2>
+          <div className="mx-auto h-40 w-40 rounded-full" style={{ background: sectores.length ? `conic-gradient(${sectores.join(', ')})` : '#e2e8f0' }} />
+          <ul className="mt-3 space-y-1">
+            {prioridades.map((p) => (
+              <li key={p.nombre} className="flex items-center gap-2 text-sm font-bold">
+                <span className="h-3 w-3 rounded-full" style={{ background: COLOR_PRIORIDAD(p.nombre) }} />
+                {p.nombre}: {p.cantidad}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className={caja}>
+        <h2 className="text-lg font-black">Tiempo promedio por estación</h2>
+        <p className="mb-3 text-sm text-slate-600">Horas corridas (incluye noches) entre el primer avance y el término de cada tarea.</p>
+        <div className="flex gap-2 overflow-x-auto">
+          {porEstacion.map((e) => (
+            <div key={e.estacion} className="flex min-w-24 flex-1 flex-col items-center gap-1">
+              <div className="flex h-32 w-full items-end">
+                <div className="w-full rounded-t" style={{ height: e.promedio === null ? 2 : `${(e.promedio / maxHoras) * 100}%`, background: color(e.estacion) }} />
+              </div>
+              <b className="text-sm">{e.promedio === null ? 'Sin datos' : `${e.promedio.toFixed(1)} h`}</b>
+              <span className="text-xs">{e.estacion}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar código, cliente o equipo..." className={campo} />
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {visibles.map((e) => {
-          const piezas = datos.piezas
-            .filter((p) => p.equipo_id === e.id && p.aplica)
-            .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion));
+          const piezas = piezasDe(e);
+          const notas = datos.comentarios.filter((c) => piezas.some((p) => p.id === c.pieza_id));
           return (
-            <article key={e.id} className={`${caja} flex flex-col gap-2 ${atrasado(e) ? '!border-2 !border-red-500' : ''}`}>
-              <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                <span className="text-muted-foreground">{orden(e)?.codigo}</span>
-                <span className="flex gap-1">
-                  {atrasado(e) && <span className="rounded-full bg-red-600 px-2 py-1 text-white">RETRASADO</span>}
-                  {e.prioridad && <span className="rounded-full border border-border px-2 py-1">{e.prioridad}</span>}
-                </span>
+            <article key={e.id} className={`flex flex-col overflow-hidden rounded-2xl bg-card shadow ${atrasado(e) ? 'border-2 border-red-600' : 'border border-slate-200'}`}>
+              <div className="px-4 py-3 text-white" style={{ background: atrasado(e) ? '#991b1b' : '#1e3a8a' }}>
+                <div className="flex justify-between gap-2 text-sm font-bold">
+                  <span>{orden(e)?.codigo}</span>
+                  <span>{atrasado(e) ? 'RETRASADO' : enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
+                </div>
+                <h3 className="text-2xl font-black">{e.nombre}</h3>
               </div>
-              <h3 className="text-xl font-black">{e.nombre}</h3>
-              <p className="text-sm">Cliente: <b>{orden(e)?.cliente}</b></p>
-              <p className="text-sm">Responsable: <b>{e.persona_a_cargo ?? 'Sin asignar'}</b></p>
-              <p className="text-sm text-muted-foreground">
-                Inicio: {fecha(e.fecha_inicio)} · <span className={atrasado(e) ? 'font-bold text-red-600' : ''}>Entrega: {fecha(e.fecha_entrega)}</span>
-              </p>
-              <div className="flex justify-between text-sm font-bold"><span>Avance</span><span>{e.avance_general}%</span></div>
-              <div className="h-2 overflow-hidden rounded-full border border-border">
-                <div className="h-full bg-primary" style={{ width: `${e.avance_general}%` }} />
+              <div className="flex flex-1 flex-col gap-2 p-4">
+                {e.prioridad && (
+                  <span className="self-start rounded-full px-3 py-1 text-xs font-bold text-white" style={{ background: COLOR_PRIORIDAD(e.prioridad) }}>{e.prioridad}</span>
+                )}
+                <p>Cliente: <b>{orden(e)?.cliente}</b></p>
+                <p>Responsable: <b>{e.persona_a_cargo ?? 'Sin asignar'}</b></p>
+                <p className="text-sm text-slate-600">
+                  Inicio: {fecha(e.fecha_inicio)} · <span className={atrasado(e) ? 'font-bold text-red-700' : ''}>Entrega: {fecha(e.fecha_entrega)}</span>
+                </p>
+                <div className="flex justify-between font-black"><span>Avance</span><span>{e.avance_general}%</span></div>
+                <div className="h-3 overflow-hidden rounded-full bg-slate-200">
+                  <div className="h-full bg-primary" style={{ width: `${e.avance_general}%` }} />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {piezas.map((p) => (
+                    <span key={p.id} className="rounded-lg border-l-4 bg-slate-100 px-2 py-1 text-xs font-bold" style={{ borderColor: color(p.estacion) }}>
+                      {p.titulo ?? p.estacion} {p.avance}%
+                    </span>
+                  ))}
+                </div>
+                {notas.length > 0 && (
+                  <details>
+                    <summary className="cursor-pointer font-bold">Comentarios ({notas.length})</summary>
+                    {notas.map((c) => (
+                      <div key={c.id} className="mt-2 rounded-lg bg-slate-100 p-2">
+                        <div className="text-xs font-bold text-slate-600">
+                          {piezas.find((p) => p.id === c.pieza_id)?.estacion} · {c.autor} · {fechaHora(c.creado_en)}
+                        </div>
+                        <p className="text-sm">{c.texto}</p>
+                      </div>
+                    ))}
+                  </details>
+                )}
+                <button className={`${botonSuave} mt-auto`} onClick={() => abrir(e.id)}>Asignar o editar</button>
               </div>
-              <div className="flex flex-wrap gap-1">
-                {piezas.map((p) => (
-                  <span key={p.id} className={`rounded-lg border border-border px-2 py-1 text-xs font-semibold ${p.avance === 100 ? 'bg-green-200 text-green-900' : p.avance > 0 ? 'bg-blue-200 text-blue-900' : ''}`}>
-                    {p.titulo ?? p.estacion} {p.avance}%
-                  </span>
-                ))}
-              </div>
-              {piezas.filter((p) => p.observaciones).map((p) => (
-                <p key={p.id} className="text-xs">⚠ <b>{p.estacion}:</b> {p.observaciones}</p>
-              ))}
-              <button className={`${botonSuave} mt-auto`} onClick={() => abrir(e.id)}>Asignar o editar</button>
             </article>
           );
         })}

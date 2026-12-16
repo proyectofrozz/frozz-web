@@ -1,60 +1,64 @@
-// Pantalla de los operarios: cada estación ve lo programado para hoy.
-// Sin usuario. El navegador no recibe llaves: todo pasa por el servidor.
+// Pantalla de los operarios. Sin usuario: cada quien elige su nombre.
 import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { createClient } from '@supabase/supabase-js';
-
-const ESTACIONES = [
-  'Diseño', 'Corte', 'Doblez', 'Soldadura', 'Pintura', 'Ensamblaje', 'Refrigeración', 'Eléctrica',
-];
+import {
+  ESTACIONES, Comentarios, Encabezado, caja, boton, botonSuave, colorFuerte, crearCliente, fechaHora, hoyBogota,
+  type Comentario,
+} from '@/lib/frozz';
 
 type Tarea = {
   id: string; titulo: string | null; avance: number; link_planos: string | null;
-  indicaciones: string | null; observaciones: string | null;
+  reportado_por: string | null; reportado_en: string | null; comentarios: Comentario[];
   equipos: { nombre: string; ordenes_trabajo: { codigo: string } };
 };
 
-const hoyBogota = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
-
 // ---------- Servidor ----------
 async function atender(request: Request) {
-  const url = process.env.FROZZ_SUPABASE_URL;
-  const key = process.env.FROZZ_SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new Error('Faltan las variables de Supabase en Vercel');
-  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = crearCliente();
   const body: any = await request.json().catch(() => ({}));
+  if (!ESTACIONES.includes(body.estacion)) return Response.json({ error: 'Estación desconocida' }, { status: 400 });
+
+  // Lo programado para hoy (o antes) y sin terminar.
+  const columnas = 'id, titulo, avance, link_planos, reportado_por, reportado_en, comentarios(*), equipos(nombre, ordenes_trabajo(codigo))';
 
   if (body.accion === 'lista') {
-    if (!ESTACIONES.includes(body.estacion)) return Response.json({ error: 'Estación desconocida' }, { status: 400 });
-    const { data, error } = await db
-      .from('piezas')
-      .select('id, titulo, avance, link_planos, indicaciones, observaciones, equipos(nombre, ordenes_trabajo(codigo))')
-      .eq('estacion', body.estacion)
-      .eq('aplica', true)
-      .lt('avance', 100)
-      .lte('fecha_programada', hoyBogota())
-      .order('fecha_programada')
-      .order('creada_en');
+    const [tareas, operarios] = await Promise.all([
+      db.from('piezas').select(columnas)
+        .eq('estacion', body.estacion).eq('aplica', true).lt('avance', 100).lte('fecha_programada', hoyBogota())
+        .order('fecha_programada').order('creada_en')
+        .order('creado_en', { referencedTable: 'comentarios' }),
+      db.from('operarios').select('nombre').eq('estacion', body.estacion).eq('activo', true).order('nombre'),
+    ]);
+    if (tareas.error || operarios.error) throw new Error((tareas.error ?? operarios.error)!.message);
+    return Response.json({ tareas: tareas.data, operarios: operarios.data.map((o) => o.nombre) });
+  }
+
+  const autor = await db.from('operarios').select('nombre')
+    .eq('estacion', body.estacion).eq('nombre', String(body.autor ?? '')).eq('activo', true);
+  if (autor.error) throw new Error(autor.error.message);
+  if (!autor.data.length) return Response.json({ error: 'Elige tu nombre' }, { status: 400 });
+
+  const vigente = await db.from('piezas').select('id')
+    .eq('id', body.id).eq('estacion', body.estacion).eq('aplica', true).lt('avance', 100).lte('fecha_programada', hoyBogota());
+  if (vigente.error) throw new Error(vigente.error.message);
+  if (!vigente.data.length) return Response.json({ error: 'Esta tarea ya no está en la lista' }, { status: 409 });
+
+  if (body.accion === 'comentar') {
+    const texto = String(body.texto ?? '').trim().slice(0, 1000);
+    if (!texto) return Response.json({ error: 'Escribe el comentario' }, { status: 400 });
+    const { error } = await db.from('comentarios').insert({ pieza_id: body.id, autor: body.autor, rol: 'Operario', texto });
     if (error) throw new Error(error.message);
-    return Response.json({ tareas: data });
+    return Response.json({ ok: true });
   }
 
   if (body.accion === 'reportar') {
     if (!Number.isInteger(body.avance) || body.avance < 0 || body.avance > 100) {
       return Response.json({ error: 'El avance debe estar entre 0 y 100' }, { status: 400 });
     }
-    // Solo se puede reportar lo que está programado y sin terminar.
-    const { data, error } = await db
-      .from('piezas')
-      .update({ avance: body.avance, observaciones: String(body.observaciones ?? '').trim().slice(0, 1000) || null })
-      .eq('id', body.id)
-      .eq('aplica', true)
-      .lt('avance', 100)
-      .lte('fecha_programada', hoyBogota())
-      .select('id');
+    const { error } = await db.from('piezas')
+      .update({ avance: body.avance, reportado_por: body.autor, reportado_en: new Date().toISOString() })
+      .eq('id', body.id);
     if (error) throw new Error(error.message);
-    if (!data.length) return Response.json({ error: 'Esta tarea ya no está en la lista' }, { status: 409 });
     return Response.json({ ok: true });
   }
 
@@ -78,10 +82,6 @@ export const Route = createFileRoute('/estacion')({
 });
 
 // ---------- Pantalla ----------
-const caja = 'rounded-2xl border border-border bg-card p-4';
-const boton = 'rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50';
-const botonSuave = 'rounded-xl border border-border bg-card px-5 py-3 font-bold';
-
 async function pedir(cuerpo: object) {
   const res = await fetch('/estacion', {
     method: 'POST',
@@ -93,8 +93,14 @@ async function pedir(cuerpo: object) {
   return json;
 }
 
+// Cada tableta recuerda su estación y el último nombre.
+const leer = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
+const guardarLocal = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+
 function Estacion() {
-  const [estacion, setEstacion] = useState<string | null>(null);
+  const [estacion, setEstacion] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [operarios, setOperarios] = useState<string[]>([]);
   const [tareas, setTareas] = useState<Tarea[] | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
@@ -103,18 +109,19 @@ function Estacion() {
     try {
       const r = await pedir({ accion: 'lista', estacion: e });
       setTareas(r.tareas);
+      setOperarios(r.operarios);
       setError('');
     } catch (err: any) {
       setError(err.message);
     }
   }
 
-  // Cada tableta recuerda su estación.
   useEffect(() => {
-    try {
-      const e = localStorage.getItem('frozz-estacion');
-      if (e && ESTACIONES.includes(e)) setEstacion(e);
-    } catch { /* sin almacenamiento */ }
+    const e = leer('frozz-estacion');
+    if (ESTACIONES.includes(e)) {
+      setEstacion(e);
+      setNombre(leer('frozz-operario'));
+    }
   }, []);
 
   useEffect(() => {
@@ -125,94 +132,119 @@ function Estacion() {
     return () => clearInterval(id);
   }, [estacion]);
 
-  function elegir(e: string | null) {
+  function elegirEstacion(e: string) {
     setEstacion(e);
+    setNombre('');
+    setAviso('');
+    setError('');
+    guardarLocal('frozz-estacion', e);
+    guardarLocal('frozz-operario', '');
+  }
+
+  function elegirNombre(n: string) {
+    setNombre(n);
+    guardarLocal('frozz-operario', n);
+  }
+
+  async function enviar(cuerpo: object, listo: string) {
     setAviso('');
     setError('');
     try {
-      if (e) localStorage.setItem('frozz-estacion', e);
-      else localStorage.removeItem('frozz-estacion');
-    } catch { /* sin almacenamiento */ }
+      await pedir({ ...cuerpo, estacion, autor: nombre });
+      await cargar(estacion);
+      setAviso(listo);
+      return true;
+    } catch (err: any) {
+      setError(err.message);
+      return false;
+    }
   }
 
   return (
-    <main className="min-h-screen bg-background p-4 text-foreground">
-      <div className="mx-auto max-w-3xl space-y-4">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-black">{estacion ? `Estación ${estacion}` : '¿En qué estación estás?'}</h1>
-          <div className="flex gap-2">
-            {estacion && <button className={botonSuave} onClick={() => elegir(null)}>Cambiar estación</button>}
-            <a href="/" className={botonSuave}>Volver</a>
-          </div>
-        </header>
+    <main className="min-h-screen bg-background text-foreground">
+      <Encabezado titulo={estacion ? `Estación ${estacion}` : 'Operarios'}>
+        {estacion && <button className={botonSuave} onClick={() => elegirEstacion('')}>Cambiar estación</button>}
+        <a href="/" className={botonSuave}>Inicio</a>
+      </Encabezado>
 
+      <div className="mx-auto max-w-3xl space-y-4 p-4">
         {!estacion && (
-          <div className="grid grid-cols-2 gap-3">
-            {ESTACIONES.map((e) => (
-              <button key={e} className={`${botonSuave} !py-8 text-lg`} onClick={() => elegir(e)}>{e}</button>
-            ))}
-          </div>
+          <>
+            <h2 className="text-xl font-black">¿En qué estación estás?</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {ESTACIONES.map((e) => (
+                <button key={e} className="rounded-2xl py-8 text-xl font-black text-white shadow" style={{ background: colorFuerte(e) }} onClick={() => elegirEstacion(e)}>
+                  {e}
+                </button>
+              ))}
+            </div>
+          </>
         )}
 
-        {error && <p className="font-semibold text-red-600">{error}</p>}
-        {aviso && <p className="font-semibold text-green-600">{aviso}</p>}
+        {estacion && (
+          <label className={`${caja} flex flex-wrap items-center gap-3 text-lg font-bold`}>
+            Operario:
+            <select value={operarios.includes(nombre) ? nombre : ''} onChange={(e) => elegirNombre(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2">
+              <option value="">Elige tu nombre</option>
+              {operarios.map((n) => <option key={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+
+        {error && <p className="rounded-lg bg-red-50 p-3 font-semibold text-red-700">{error}</p>}
+        {aviso && <p className="rounded-lg bg-green-50 p-3 font-semibold text-green-700">{aviso}</p>}
         {estacion && !tareas && !error && <p>Cargando...</p>}
         {estacion && tareas?.length === 0 && <p className={caja}>No hay tareas programadas para hoy.</p>}
 
-        {estacion && tareas?.map((t) => (
-          <Ficha
-            key={t.id}
-            tarea={t}
-            reportar={async (avance, observaciones) => {
-              setAviso('');
-              try {
-                await pedir({ accion: 'reportar', id: t.id, avance, observaciones });
-                await cargar(estacion);
-                setAviso(avance === 100 ? 'Pieza terminada' : 'Avance guardado');
-              } catch (err: any) {
-                setError(err.message);
-              }
-            }}
-          />
-        ))}
+        {estacion && tareas?.map((t) => <Ficha key={t.id} tarea={t} estacion={estacion} puede={operarios.includes(nombre)} enviar={enviar} />)}
       </div>
     </main>
   );
 }
 
-function Ficha({ tarea, reportar }: { tarea: Tarea; reportar: (avance: number, obs: string) => Promise<void> }) {
-  const [avance, setAvance] = useState(tarea.avance);
-  const [obs, setObs] = useState(tarea.observaciones ?? '');
+function Ficha({ tarea, estacion, puede, enviar }: {
+  tarea: Tarea; estacion: string; puede: boolean; enviar: (cuerpo: object, listo: string) => Promise<boolean>;
+}) {
+  const [cambio, setCambio] = useState<number | null>(null);
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const avance = cambio ?? tarea.avance;
 
-  async function enviar(valor: number) {
+  async function reportar(valor: number) {
     setOcupado(true);
-    await reportar(valor, obs);
+    if (await enviar({ accion: 'reportar', id: tarea.id, avance: valor }, valor === 100 ? 'Tarea terminada' : 'Avance guardado')) setCambio(null);
     setOcupado(false);
     setConfirmar(false);
   }
 
   return (
-    <article className={`${caja} space-y-3`}>
-      <div>
-        <div className="text-sm font-bold text-muted-foreground">{tarea.equipos.ordenes_trabajo.codigo}</div>
-        <h2 className="text-xl font-black">{tarea.equipos.nombre}{tarea.titulo ? ` · ${tarea.titulo}` : ''}</h2>
+    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-card shadow">
+      <div className="px-4 py-3 text-white" style={{ background: colorFuerte(estacion) }}>
+        <div className="text-sm font-bold text-white/85">{tarea.equipos.ordenes_trabajo.codigo}</div>
+        <h2 className="text-2xl font-black">{tarea.equipos.nombre}{tarea.titulo ? ` · ${tarea.titulo}` : ''}</h2>
       </div>
-      {tarea.indicaciones && <p className="whitespace-pre-wrap">{tarea.indicaciones}</p>}
-      {tarea.link_planos && (
-        <a href={tarea.link_planos} target="_blank" rel="noreferrer" className={`${botonSuave} inline-block`}>Abrir planos</a>
-      )}
-      <label className="block font-bold">
-        Avance: {avance}%
-        <input type="range" min={0} max={95} step={5} value={avance} onChange={(e) => setAvance(Number(e.target.value))} className="w-full" />
-      </label>
-      <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} placeholder="Observaciones" className="w-full rounded-lg border border-border bg-background px-3 py-2" />
-      <div className="flex flex-wrap gap-2">
-        <button className={botonSuave} disabled={ocupado} onClick={() => enviar(avance)}>Guardar avance</button>
-        <button className={boton} disabled={ocupado} onClick={() => (confirmar ? enviar(100) : setConfirmar(true))}>
-          {confirmar ? 'Toca otra vez para confirmar' : 'Marcar como terminada'}
-        </button>
+      <div className="space-y-4 p-4">
+        {tarea.link_planos && (
+          <a href={tarea.link_planos} target="_blank" rel="noreferrer" className={`${boton} inline-block`}>Abrir planos</a>
+        )}
+        <label className="block text-lg font-black">
+          Avance: {avance}%
+          <input type="range" min={0} max={95} step={5} value={avance} onChange={(e) => setCambio(Number(e.target.value))} className="w-full" />
+        </label>
+        {tarea.reportado_en && (
+          <p className="text-sm text-slate-600">Último reporte: {tarea.reportado_por}, {fechaHora(tarea.reportado_en)}</p>
+        )}
+        {!puede && <p className="text-sm font-bold text-amber-700">Elige tu nombre arriba para reportar o comentar.</p>}
+        <div className="flex flex-wrap gap-2">
+          <button className={botonSuave} disabled={!puede || ocupado} onClick={() => reportar(avance)}>Guardar avance</button>
+          <button className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={!puede || ocupado} onClick={() => (confirmar ? reportar(100) : setConfirmar(true))}>
+            {confirmar ? 'Toca otra vez para confirmar' : 'Marcar como terminada'}
+          </button>
+        </div>
+        <Comentarios
+          lista={tarea.comentarios}
+          agregar={async (texto) => (puede ? enviar({ accion: 'comentar', id: tarea.id, texto }, 'Comentario agregado') : false)}
+        />
       </div>
     </article>
   );
