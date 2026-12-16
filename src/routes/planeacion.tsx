@@ -315,54 +315,59 @@ function Planeacion() {
               {!datos.piezas.some(paraHoy) && (
                 <p className="px-5 py-4 text-sm text-slate-500">Nada todavía. Elige un equipo y asigna sus estaciones.</p>
               )}
-              <div className="grid gap-4 p-4 md:grid-cols-2">
+              <div className="grid items-start gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
                 {datos.equipos.filter((e) => datos.piezas.some((p) => p.equipo_id === e.id && paraHoy(p))).map((e) => {
-                  const tarde = e.avance_general < 100 && !!e.fecha_entrega && e.fecha_entrega < hoy;
+                  const suyas = datos.piezas.filter((p) => p.equipo_id === e.id && p.aplica);
+                  const deHoy = suyas.filter(paraHoy).sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion));
+                  const normales = deHoy.filter((p) => !p.es_adicional);
+                  const extras = deHoy.filter((p) => p.es_adicional);
+                  const estaciones = suyas.filter((p) => !p.es_adicional);
+                  const listas = estaciones.filter((p) => p.avance === 100).length;
+                  const ultimo = suyas.filter((p) => p.reportado_en).sort((a, b) => b.reportado_en!.localeCompare(a.reportado_en!))[0];
+                  const dias = e.fecha_entrega ? Math.round((Date.parse(e.fecha_entrega) - Date.parse(hoy)) / 86400000) : null;
+                  const tarde = dias !== null && dias < 0 && e.avance_general < 100;
+                  const plazo = dias === null ? 'Sin fecha de entrega'
+                    : dias === 0 ? 'Se entrega hoy'
+                    : dias > 0 ? `${dias === 1 ? 'Falta 1 día' : `Faltan ${dias} días`}`
+                    : `Vencido hace ${-dias === 1 ? '1 día' : `${-dias} días`}`;
                   return (
-                    <button key={e.id} onClick={() => abrir(e.id)} className={`flex flex-col gap-4 rounded-xl border-2 p-5 text-left transition hover:border-blue-400 ${e.id === equipo?.id ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 bg-white'}`}>
-                      <span className="flex items-start justify-between gap-3">
-                        <span>
-                          <span className="block text-xl font-bold">{orden(e)?.codigo}</span>
-                          <span className="block text-base font-semibold text-slate-700">{e.nombre}</span>
-                        </span>
-                        <span className="flex flex-wrap justify-end gap-2">
-                          {tarde && <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white">RETRASADO</span>}
-                          {e.prioridad && (
-                            <span className="rounded-full px-3 py-1 text-xs font-semibold text-slate-900" style={{ background: COLOR_PRIORIDAD(e.prioridad) }}>{e.prioridad}</span>
-                          )}
-                        </span>
+                    <button key={e.id} onClick={() => abrir(e.id)} className={`block w-full rounded-xl bg-white px-4 py-3 text-left text-sm transition hover:shadow-md ${tarde ? 'border-2 border-red-500' : e.id === equipo?.id ? 'border-2 border-blue-600' : 'border border-slate-300'}`}>
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="text-base font-bold">{orden(e)?.codigo} · {e.nombre}</span>
+                        <span className={`shrink-0 rounded-lg px-2 py-0.5 text-xs font-semibold ${tarde ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}`}>{plazo}</span>
                       </span>
-                      <span className="grid gap-3 sm:grid-cols-3">
-                        {[
-                          ['Cliente', orden(e)?.cliente],
-                          ['Responsable', e.persona_a_cargo ?? 'Sin asignar'],
-                          ['Entrega', fecha(e.fecha_entrega)],
-                        ].map(([nombre, valor]) => (
-                          <span key={nombre} className="block">
-                            <span className="block text-xs text-slate-500">{nombre}</span>
-                            <span className={`block text-sm font-semibold ${tarde && nombre === 'Entrega' ? 'text-red-700' : ''}`}>{valor}</span>
-                          </span>
-                        ))}
-                      </span>
-                      <span className="block">
-                        <span className="mb-1 flex justify-between text-sm font-semibold"><span>Avance del equipo</span><span>{e.avance_general}%</span></span>
-                        <span className="block h-2.5 overflow-hidden rounded-full bg-slate-200">
+                      <span className="block text-xs text-slate-500">{orden(e)?.cliente} · Responsable: {e.persona_a_cargo ?? 'Sin asignar'}</span>
+                      <span className="my-2 flex items-center gap-2">
+                        <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
                           <span className="block h-full rounded-full bg-blue-700" style={{ width: `${e.avance_general}%` }} />
                         </span>
+                        <span className="text-xs text-slate-600">{e.avance_general}% · {listas} de {estaciones.length} listas</span>
                       </span>
-                      <span className="block space-y-2 border-t border-slate-200 pt-3">
-                        <span className="block text-xs font-semibold text-slate-500">Tareas de hoy</span>
-                        {datos.piezas.filter((p) => p.equipo_id === e.id && paraHoy(p))
-                          .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion))
-                          .map((p) => (
-                            <span key={p.id} className="flex items-center justify-between gap-3 rounded-lg border-l-4 bg-slate-100 px-3 py-2 text-sm" style={{ borderColor: color(p.estacion) }}>
-                              <span className="min-w-0 break-words font-semibold">{etiqueta(p.estacion, p.titulo)}</span>
-                              <span className="shrink-0 text-right text-xs text-slate-600">
-                                <span className="block font-semibold">{p.avance ? `En proceso · ${p.avance}%` : 'Sin iniciar'}</span>
-                                {p.reportado_por && <span className="block">Reportó {p.reportado_por}</span>}
+                      {normales.length > 0 && (
+                        <span className="block space-y-1 border-t border-slate-100 pt-2">
+                          {normales.map((p) => (
+                            <span key={p.id} className="grid grid-cols-[0.5rem_1fr_4rem_2.25rem] items-center gap-2">
+                              <span className="size-2 rounded-full" style={{ background: color(p.estacion) }} />
+                              <span className="font-semibold">{p.estacion}</span>
+                              <span className="block h-1.5 overflow-hidden rounded-full bg-slate-200">
+                                <span className="block h-full rounded-full" style={{ width: `${p.avance}%`, background: color(p.estacion) }} />
                               </span>
+                              <span className="text-right text-xs text-slate-600">{p.avance}%</span>
                             </span>
                           ))}
+                        </span>
+                      )}
+                      {extras.map((p) => (
+                        <span key={p.id} className="mt-2 block rounded-lg border border-dashed border-amber-400 px-3 py-1.5">
+                          <span className="flex justify-between gap-2">
+                            <span className="font-semibold text-amber-800">Tarea adicional · {p.estacion}</span>
+                            <span className="text-xs text-slate-600">{p.avance}%</span>
+                          </span>
+                          <span className="block break-words">{p.titulo}</span>
+                        </span>
+                      ))}
+                      <span className="mt-2 block border-t border-slate-100 pt-2 text-xs text-slate-500">
+                        {ultimo ? `Último reporte: ${ultimo.reportado_por ?? 'sin nombre'}, ${fechaHora(ultimo.reportado_en!)}` : 'Sin reportes todavía'}
                       </span>
                     </button>
                   );
@@ -510,17 +515,18 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
 
   return (
     <div
-      className={`rounded-xl border border-l-4 ${!pieza.aplica ? 'border-dashed border-slate-300 bg-slate-50' : programada ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-white'}`}
+      className={`rounded-xl border border-l-4 ${pieza.es_adicional ? '!border-dashed !border-amber-400 ' : ''}${!pieza.aplica ? 'border-dashed border-slate-300 bg-slate-50' : programada ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200 bg-white'}`}
       style={{ borderLeftColor: pieza.aplica ? color(pieza.estacion) : undefined }}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
         <div className="min-w-48 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className={`text-lg font-semibold ${pieza.aplica ? '' : 'text-slate-500'}`}>
-              {etiqueta(pieza.estacion, pieza.titulo)}
+              {pieza.es_adicional ? `Tarea adicional · ${pieza.estacion}` : pieza.estacion}
             </h3>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${estado[1]}`}>{estado[0]}</span>
           </div>
+          {pieza.es_adicional && <p className="mt-1 break-words text-sm">{pieza.titulo}</p>}
           {pieza.aplica ? (
             <div className="mt-2 flex items-center gap-2">
               <div className="h-1.5 w-40 overflow-hidden rounded-full bg-slate-200">
