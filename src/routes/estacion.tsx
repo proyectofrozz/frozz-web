@@ -225,7 +225,8 @@ function Ficha({ tarea, estacion, puede, enviar }: {
     <article className="overflow-hidden rounded-xl border border-slate-200 border-t-4 bg-white" style={{ borderTopColor: color(estacion) }}>
       <div className="border-b border-slate-100 px-4 py-3">
         <div className="text-sm font-semibold text-slate-500">{tarea.equipos.ordenes_trabajo.codigo}</div>
-        <h2 className="text-2xl font-semibold">{tarea.equipos.nombre}{tarea.titulo ? ` · ${tarea.titulo}` : ''}</h2>
+        <h2 className="text-2xl font-semibold">{tarea.equipos.nombre}</h2>
+        {tarea.titulo && <p className="rounded-lg bg-amber-100 px-3 py-2 font-semibold text-amber-900">Tarea adicional: {tarea.titulo}</p>}
       </div>
       <div className="space-y-4 p-4">
         {tarea.pendiente_desde && tarea.pendiente_desde < hoyBogota() && (

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   ESTACIONES, Comentarios, Encabezado, FondoFrozz, caja, campo, boton, botonSuave, color, crearCliente,
-  fecha, fechaHora, diaCorto, hoyBogota, type Comentario,
+  fecha, fechaHora, diaCorto, etiqueta, hoyBogota, type Comentario,
 } from '@/lib/frozz';
 
 type Orden = { id: string; codigo: string; cliente: string };
@@ -257,14 +257,14 @@ function Planeacion() {
         {aviso && <p className="font-semibold text-green-600">{aviso}</p>}
         {!datos && !error && <p>Cargando...</p>}
 
-        <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
+        <div role="tablist" className="flex flex-wrap gap-2">
           {([['equipos', 'Equipos'], ['hoy', 'Asignaciones del día'], ['resultados', 'Resultados']] as const).map(([id, nombre]) => (
             <button
               key={id}
               role="tab"
               aria-selected={pestana === id}
               onClick={() => setPestana(id)}
-              className={`-mb-px border-b-4 px-5 py-3 text-base font-semibold ${pestana === id ? 'border-blue-700 text-blue-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+              className={`${pestana === id ? `${boton} border border-transparent` : botonSuave} !rounded-xl !px-5 !py-3 !text-base`}
             >
               {nombre}
               {id === 'hoy' && porConfirmar.length > 0 && (
@@ -293,7 +293,7 @@ function Planeacion() {
                       <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div>
                           <div className="font-bold">{orden(e)?.codigo}</div>
-                          <div className="text-sm">{e.nombre}, {p.titulo ?? p.estacion} ({p.avance}%)</div>
+                          <div className="text-sm">{e.nombre}, {etiqueta(p.estacion, p.titulo)} ({p.avance}%)</div>
                           <div className="text-xs font-semibold text-amber-800">Pendiente desde el {diaCorto(p.pendiente_desde ?? p.fecha_programada!)}</div>
                         </div>
                         <div className="flex gap-2">
@@ -315,22 +315,58 @@ function Planeacion() {
               {!datos.piezas.some(paraHoy) && (
                 <p className="px-5 py-4 text-sm text-slate-500">Nada todavía. Elige un equipo y asigna sus estaciones.</p>
               )}
-              <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                {datos.equipos.filter((e) => datos.piezas.some((p) => p.equipo_id === e.id && paraHoy(p))).map((e) => (
-                  <button key={e.id} onClick={() => setEquipoId(e.id)} className={`rounded-lg border p-3 text-left transition hover:border-blue-400 ${e.id === equipo?.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200'}`}>
-                    <span className="block font-bold">{orden(e)?.codigo}</span>
-                    <span className="block text-sm text-slate-600">{e.nombre}</span>
-                    <span className="mt-2 flex flex-wrap gap-1">
-                      {datos.piezas.filter((p) => p.equipo_id === e.id && paraHoy(p))
-                        .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion))
-                        .map((p) => (
-                          <span key={p.id} className="rounded border-l-4 bg-slate-100 px-2 py-0.5 text-xs font-semibold" style={{ borderColor: color(p.estacion) }}>
-                            {p.titulo ?? p.estacion}
+              <div className="grid gap-4 p-4 md:grid-cols-2">
+                {datos.equipos.filter((e) => datos.piezas.some((p) => p.equipo_id === e.id && paraHoy(p))).map((e) => {
+                  const tarde = e.avance_general < 100 && !!e.fecha_entrega && e.fecha_entrega < hoy;
+                  return (
+                    <button key={e.id} onClick={() => abrir(e.id)} className={`flex flex-col gap-4 rounded-xl border-2 p-5 text-left transition hover:border-blue-400 ${e.id === equipo?.id ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 bg-white'}`}>
+                      <span className="flex items-start justify-between gap-3">
+                        <span>
+                          <span className="block text-xl font-bold">{orden(e)?.codigo}</span>
+                          <span className="block text-base font-semibold text-slate-700">{e.nombre}</span>
+                        </span>
+                        <span className="flex flex-wrap justify-end gap-2">
+                          {tarde && <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white">RETRASADO</span>}
+                          {e.prioridad && (
+                            <span className="rounded-full px-3 py-1 text-xs font-semibold text-slate-900" style={{ background: COLOR_PRIORIDAD(e.prioridad) }}>{e.prioridad}</span>
+                          )}
+                        </span>
+                      </span>
+                      <span className="grid gap-3 sm:grid-cols-3">
+                        {[
+                          ['Cliente', orden(e)?.cliente],
+                          ['Responsable', e.persona_a_cargo ?? 'Sin asignar'],
+                          ['Entrega', fecha(e.fecha_entrega)],
+                        ].map(([nombre, valor]) => (
+                          <span key={nombre} className="block">
+                            <span className="block text-xs text-slate-500">{nombre}</span>
+                            <span className={`block text-sm font-semibold ${tarde && nombre === 'Entrega' ? 'text-red-700' : ''}`}>{valor}</span>
                           </span>
                         ))}
-                    </span>
-                  </button>
-                ))}
+                      </span>
+                      <span className="block">
+                        <span className="mb-1 flex justify-between text-sm font-semibold"><span>Avance del equipo</span><span>{e.avance_general}%</span></span>
+                        <span className="block h-2.5 overflow-hidden rounded-full bg-slate-200">
+                          <span className="block h-full rounded-full bg-blue-700" style={{ width: `${e.avance_general}%` }} />
+                        </span>
+                      </span>
+                      <span className="block space-y-2 border-t border-slate-200 pt-3">
+                        <span className="block text-xs font-semibold text-slate-500">Tareas de hoy</span>
+                        {datos.piezas.filter((p) => p.equipo_id === e.id && paraHoy(p))
+                          .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion))
+                          .map((p) => (
+                            <span key={p.id} className="flex items-center justify-between gap-3 rounded-lg border-l-4 bg-slate-100 px-3 py-2 text-sm" style={{ borderColor: color(p.estacion) }}>
+                              <span className="min-w-0 break-words font-semibold">{etiqueta(p.estacion, p.titulo)}</span>
+                              <span className="shrink-0 text-right text-xs text-slate-600">
+                                <span className="block font-semibold">{p.avance ? `En proceso · ${p.avance}%` : 'Sin iniciar'}</span>
+                                {p.reportado_por && <span className="block">Reportó {p.reportado_por}</span>}
+                              </span>
+                            </span>
+                          ))}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
@@ -417,7 +453,7 @@ function Planeacion() {
                             hacer(async () => {
                               await pedir({ accion: 'guardar', id: p.id, cambios });
                               await cargar();
-                              setAviso(`${p.titulo ?? p.estacion}: guardado`);
+                              setAviso(`${etiqueta(p.estacion, p.titulo)}: guardado`);
                             })
                           }
                         />
@@ -481,7 +517,7 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
         <div className="min-w-48 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className={`text-lg font-semibold ${pieza.aplica ? '' : 'text-slate-500'}`}>
-              {pieza.estacion}{pieza.es_adicional ? ` · ${pieza.titulo}` : ''}
+              {etiqueta(pieza.estacion, pieza.titulo)}
             </h3>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${estado[1]}`}>{estado[0]}</span>
           </div>
@@ -658,7 +694,7 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
     const desde = p.pendiente_desde && p.pendiente_desde < hoy ? `, pendiente desde el ${diaCorto(p.pendiente_desde)}` : '';
     const confirmar = p.fecha_programada && p.fecha_programada < hoy && p.avance < 100 ? ', sin confirmar hoy' : '';
     const estado = p.avance === 100 ? 'Terminada' : `Avance ${p.avance}%${desde}${confirmar}`;
-    return { id: e.id, clave: p.id, equipo: e, nombre: `${e.nombre} · ${p.titulo ?? p.estacion}`, estado };
+    return { id: e.id, clave: p.id, equipo: e, nombre: `${e.nombre} · ${etiqueta(p.estacion, p.titulo)}`, estado };
   };
   const indicadores = [
     { id: 'activos', titulo: 'Equipos activos', valor: activos.length, detalle: `Órdenes activas: ${ordenesActivas}`, acento: '#3b82f6',
@@ -842,7 +878,7 @@ function Fichas({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (id: 
                 <div className="flex flex-wrap gap-1">
                   {piezas.map((p) => (
                     <span key={p.id} className="rounded-lg border-l-4 bg-slate-100 px-2 py-1 text-xs font-bold" style={{ borderColor: color(p.estacion) }}>
-                      {p.titulo ?? p.estacion} {p.avance}%
+                      {etiqueta(p.estacion, p.titulo)} {p.avance}%
                     </span>
                   ))}
                 </div>

@@ -34,6 +34,9 @@ export function crearCliente() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
+// Las tareas con título son extras (retrabajo o ajuste) y se anuncian como tales.
+export const etiqueta = (estacion: string, titulo: string | null) =>
+  titulo ? `${estacion} · Tarea adicional: ${titulo}` : estacion;
 export const caja = 'rounded-xl border border-slate-200 bg-white p-4';
 export const campo = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base';
 export const boton = 'rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50';
