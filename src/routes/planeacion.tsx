@@ -12,6 +12,7 @@ const ESTACIONES = [
 type Orden = { id: string; codigo: string; cliente: string };
 type Equipo = {
   id: string; ot_id: string; nombre: string; persona_a_cargo: string | null;
+  prioridad: string | null; fecha_inicio: string | null;
   fecha_entrega: string | null; avance_general: number;
 };
 type Pieza = {
@@ -23,6 +24,10 @@ type Datos = { ordenes: Orden[]; equipos: Equipo[]; piezas: Pieza[] };
 
 const hoyBogota = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+
+// Las fechas sin hora se muestran tal cual, sin correrse un día.
+const fecha = (f: string | null) =>
+  f ? new Date(`${f}T00:00:00Z`).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'Sin fecha';
 
 // ---------- Servidor ----------
 function crearCliente() {
@@ -130,6 +135,7 @@ const botonSuave = 'rounded-lg border border-border px-4 py-2 text-sm font-bold'
 function Planeacion() {
   const [token, setToken] = useState<string | null>(null);
   const [datos, setDatos] = useState<Datos | null>(null);
+  const [pestana, setPestana] = useState<'hoy' | 'resultados'>('hoy');
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
@@ -217,7 +223,7 @@ function Planeacion() {
     <main className="min-h-screen bg-background p-4 text-foreground">
       <div className="mx-auto max-w-6xl space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-black">¿Qué se hace hoy?</h1>
+          <h1 className="text-2xl font-black">Ingeniería y Gerencia</h1>
           <div className="flex gap-2">
             <button
               className={botonSuave}
@@ -242,7 +248,16 @@ function Planeacion() {
         {aviso && <p className="font-semibold text-green-600">{aviso}</p>}
         {!datos && !error && <p>Cargando...</p>}
 
-        {datos && (
+        <div className="flex gap-2">
+          <button className={pestana === 'hoy' ? boton : botonSuave} onClick={() => setPestana('hoy')}>Lo de hoy</button>
+          <button className={pestana === 'resultados' ? boton : botonSuave} onClick={() => setPestana('resultados')}>Resultados</button>
+        </div>
+
+        {datos && pestana === 'resultados' && (
+          <Resultados datos={datos} hoy={hoy} abrir={(id) => { setEquipoId(id); setPestana('hoy'); }} />
+        )}
+
+        {datos && pestana === 'hoy' && (
           <>
             <section className={caja}>
               <h2 className="mb-2 font-black">Programado para hoy</h2>
@@ -398,6 +413,73 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar }: {
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (id: string) => void }) {
+  const [buscar, setBuscar] = useState('');
+  const atrasado = (e: Equipo) => e.avance_general < 100 && !!e.fecha_entrega && e.fecha_entrega < hoy;
+  const orden = (e: Equipo) => datos.ordenes.find((o) => o.id === e.ot_id);
+  const visibles = datos.equipos
+    .filter((e) => `${orden(e)?.codigo} ${orden(e)?.cliente} ${e.nombre}`.toLowerCase().includes(buscar.toLowerCase()))
+    .sort((a, b) => Number(atrasado(b)) - Number(atrasado(a)) || (a.fecha_entrega ?? '9').localeCompare(b.fecha_entrega ?? '9'));
+  const cifras = [
+    ['Equipos en proceso', datos.equipos.filter((e) => e.avance_general < 100).length],
+    ['Retrasados', datos.equipos.filter(atrasado).length],
+    ['Terminados', datos.equipos.filter((e) => e.avance_general === 100).length],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        {cifras.map(([nombre, valor]) => (
+          <div key={nombre} className={caja}>
+            <div className="text-xs font-bold uppercase text-muted-foreground">{nombre}</div>
+            <div className="text-3xl font-black">{valor}</div>
+          </div>
+        ))}
+      </div>
+      <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar código, cliente o equipo..." className={campo} />
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {visibles.map((e) => {
+          const piezas = datos.piezas
+            .filter((p) => p.equipo_id === e.id && p.aplica)
+            .sort((a, b) => ESTACIONES.indexOf(a.estacion) - ESTACIONES.indexOf(b.estacion));
+          return (
+            <article key={e.id} className={`${caja} flex flex-col gap-2 ${atrasado(e) ? '!border-2 !border-red-500' : ''}`}>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                <span className="text-muted-foreground">{orden(e)?.codigo}</span>
+                <span className="flex gap-1">
+                  {atrasado(e) && <span className="rounded-full bg-red-600 px-2 py-1 text-white">RETRASADO</span>}
+                  {e.prioridad && <span className="rounded-full border border-border px-2 py-1">{e.prioridad}</span>}
+                </span>
+              </div>
+              <h3 className="text-xl font-black">{e.nombre}</h3>
+              <p className="text-sm">Cliente: <b>{orden(e)?.cliente}</b></p>
+              <p className="text-sm">Responsable: <b>{e.persona_a_cargo ?? 'Sin asignar'}</b></p>
+              <p className="text-sm text-muted-foreground">
+                Inicio: {fecha(e.fecha_inicio)} · <span className={atrasado(e) ? 'font-bold text-red-600' : ''}>Entrega: {fecha(e.fecha_entrega)}</span>
+              </p>
+              <div className="flex justify-between text-sm font-bold"><span>Avance</span><span>{e.avance_general}%</span></div>
+              <div className="h-2 overflow-hidden rounded-full border border-border">
+                <div className="h-full bg-primary" style={{ width: `${e.avance_general}%` }} />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {piezas.map((p) => (
+                  <span key={p.id} className={`rounded-lg border border-border px-2 py-1 text-xs font-semibold ${p.avance === 100 ? 'bg-green-200 text-green-900' : p.avance > 0 ? 'bg-blue-200 text-blue-900' : ''}`}>
+                    {p.titulo ?? p.estacion} {p.avance}%
+                  </span>
+                ))}
+              </div>
+              {piezas.filter((p) => p.observaciones).map((p) => (
+                <p key={p.id} className="text-xs">⚠ <b>{p.estacion}:</b> {p.observaciones}</p>
+              ))}
+              <button className={`${botonSuave} mt-auto`} onClick={() => abrir(e.id)}>Asignar o editar</button>
+            </article>
+          );
+        })}
+      </div>
     </div>
   );
 }
