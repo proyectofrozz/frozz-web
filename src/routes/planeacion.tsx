@@ -233,6 +233,7 @@ function Planeacion() {
             >
               Actualizar desde Notion
             </button>
+            <a href="/" className={botonSuave}>Volver a producción</a>
             <button className={botonSuave} onClick={salir}>Salir</button>
           </div>
         </header>
