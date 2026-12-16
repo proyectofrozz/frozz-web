@@ -1363,6 +1363,7 @@ const doUndo = async () => {
               label="Planeación / Gerencia"
             />
             <a href="/planeacion" className="inline-flex h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground">🔒 Ingeniero</a>
+            <a href="/estacion" className="inline-flex h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground">👷 Operarios</a>
 
             {vista === "estacion" && (
               <select
