@@ -433,10 +433,8 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
           <summary className="cursor-pointer text-base font-bold">Planos y comentarios ({comentarios.length})</summary>
           <div className="mt-3 space-y-3">
             <input value={link ?? pieza.link_planos ?? ''} onChange={(e) => setLink(e.target.value)} placeholder="Enlace de los planos (https://...)" className={campo} />
-            {pieza.link_planos && (
-              <a href={pieza.link_planos} target="_blank" rel="noreferrer" className="text-sm font-bold underline">Abrir planos</a>
-            )}
             {pieza.reportado_en && <p className="text-sm text-slate-600">Último reporte: {pieza.reportado_por}, {fechaHora(pieza.reportado_en)}</p>}
+            <div className="flex flex-wrap items-center gap-3">
             <button
               className={boton}
               disabled={ocupado || link === null}
@@ -447,6 +445,10 @@ function TarjetaPieza({ pieza, hoy, ocupado, guardar, comentarios, comentar }: {
             >
               Guardar planos
             </button>
+              {pieza.link_planos && (
+                <a href={pieza.link_planos} target="_blank" rel="noreferrer" className={botonSuave}>Abrir planos</a>
+              )}
+            </div>
             <Comentarios lista={comentarios} agregar={comentar} />
           </div>
         </details>
@@ -579,7 +581,7 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
       filas: delDia.map(tarea) },
     { id: 'hoy', titulo: 'Finalizados hoy', valor: finalizadosHoy.length, detalle: 'Equipos completos', acento: '#22c55e',
       filas: finalizadosHoy.map((e) => fila(e, 'Terminado')) },
-    { id: 'retrasados', titulo: 'Retrasados', valor: datos.equipos.filter(atrasado).length, detalle: 'Pasaron su fecha de entrega', acento: '#7f1d1d',
+    { id: 'retrasados', titulo: 'Retrasados', valor: datos.equipos.filter(atrasado).length, detalle: 'Pasaron su fecha de entrega', acento: '#ef4444',
       filas: datos.equipos.filter(atrasado).map((e) => fila(e, `Entrega ${fecha(e.fecha_entrega)}, avance ${e.avance_general}%`)) },
     { id: 'riesgo', titulo: 'Entregas en riesgo', valor: datos.equipos.filter(enRiesgo).length, detalle: '15 días o menos y bajo 50%', acento: '#fbbf24',
       filas: datos.equipos.filter(enRiesgo).map((e) => fila(e, `Entrega ${fecha(e.fecha_entrega)}, avance ${e.avance_general}%`)) },
@@ -672,11 +674,14 @@ function Resultados({ datos, hoy, abrir }: { datos: Datos; hoy: string; abrir: (
           const piezas = piezasDe(e);
           const notas = datos.comentarios.filter((c) => piezas.some((p) => p.id === c.pieza_id));
           return (
-            <article key={e.id} className={`flex flex-col overflow-hidden rounded-xl border bg-white ${atrasado(e) ? 'border-2 border-red-900' : 'border-slate-200'}`}>
-              <div className={`border-b px-4 py-3 ${atrasado(e) ? 'border-red-900 bg-red-900 text-white' : 'border-slate-100'}`}>
+            <article key={e.id} className={`relative flex flex-col rounded-xl bg-white ${atrasado(e) ? 'border-2 border-red-500' : 'border border-slate-200'}`}>
+              {atrasado(e) && (
+                <span className="absolute -top-3 right-4 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow">⚠ RETRASADO</span>
+              )}
+              <div className="border-b border-slate-100 px-4 py-3">
                 <div className="flex justify-between gap-2 text-sm font-bold">
                   <span>{orden(e)?.codigo}</span>
-                  <span className={atrasado(e) ? 'text-white' : 'text-amber-700'}>{atrasado(e) ? 'RETRASADO' : enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
+                  <span className="text-amber-700">{enRiesgo(e) ? 'EN RIESGO' : terminado(e) ? 'TERMINADO' : ''}</span>
                 </div>
                 <h3 className="text-2xl font-semibold">{e.nombre}</h3>
               </div>

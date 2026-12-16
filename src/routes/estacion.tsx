@@ -5,6 +5,10 @@ import {
   ESTACIONES, Comentarios, Encabezado, diaCorto, caja, boton, botonSuave, color, crearCliente, fechaHora, hoyBogota,
   type Comentario,
 } from '@/lib/frozz';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 type Tarea = {
   id: string; titulo: string | null; avance: number; link_planos: string | null;
@@ -240,10 +244,25 @@ function Ficha({ tarea, estacion, puede, enviar }: {
         {!puede && <p className="text-sm font-bold text-amber-700">Elige tu nombre arriba para reportar o comentar.</p>}
         <div className="flex flex-wrap gap-2">
           <button className={botonSuave} disabled={!puede || ocupado} onClick={() => reportar(avance)}>Guardar avance</button>
-          <button className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={!puede || ocupado} onClick={() => (confirmar ? reportar(100) : setConfirmar(true))}>
-            {confirmar ? 'Toca otra vez para confirmar' : 'Marcar como terminada'}
+          <button className="rounded-lg bg-green-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={!puede || ocupado} onClick={() => setConfirmar(true)}>
+            Marcar como terminada
           </button>
         </div>
+        <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>¿La tarea está terminada por completo?</AlertDialogTitle>
+              <AlertDialogDescription className="text-base">
+                {estacion} de <b>{tarea.equipos.nombre}</b> ({tarea.equipos.ordenes_trabajo.codigo}) quedará en 100% y saldrá de tu lista.
+                Si todavía falta algo, cancela y guarda el avance.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction className="bg-green-700 hover:bg-green-800" onClick={() => reportar(100)}>Sí, está terminada</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <Comentarios
           lista={tarea.comentarios}
           agregar={async (texto) => (puede ? enviar({ accion: 'comentar', id: tarea.id, texto }, 'Comentario agregado') : false)}
